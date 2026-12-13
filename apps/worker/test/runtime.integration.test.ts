@@ -1,6 +1,6 @@
 import { env, SELF, applyD1Migrations } from 'cloudflare:test'
 import { beforeEach, describe, expect, inject, it } from 'vitest'
-import type { D1Migration } from '@cloudflare/vitest-pool-workers'
+import type { D1Migration } from '@cloudflare/vitest-plugin'
 import type { DockmarkExportDocument } from '@dockmark/shared'
 
 const migrations = inject('migrations') as D1Migration[]
