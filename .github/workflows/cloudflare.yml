@@ -9,6 +9,7 @@ on:
       - closed
     paths:
       - ".github/workflows/cloudflare.yml"
+      - "scripts/cloudflare-workflow.test.mjs"
       - "apps/**"
       - "packages/**"
       - "migrations/**"
@@ -54,6 +55,9 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      - name: Check preview eligibility guards
+        run: node --test scripts/cloudflare-workflow.test.mjs
+
       - name: Enable pnpm
         run: |
           corepack enable
@@ -79,6 +83,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
@@ -226,6 +231,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:

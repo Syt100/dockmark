@@ -156,6 +156,7 @@ Dependabot 依赖更新通过 `.github/dependabot.yml` 管理：
 - `@types/node` 的 major 更新暂时忽略，直到项目明确从 Node 24 类型策略升级。
 - `npm-run-all2` 的 major 更新暂时忽略，直到项目明确提高 Node engine 要求。
 - GitHub Actions 更新单独配置为每周检查一次。
+- Dependabot 创建的 PR 只运行 Validate，跳过 Cloudflare 预览部署和关闭时的 D1 清理。合并到 `main` 后仍按正常流程部署。
 
 GitHub repository secrets：
 
