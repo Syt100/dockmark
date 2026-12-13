@@ -29,7 +29,7 @@ corepack pnpm --filter @dockmark/worker test:integration
 corepack pnpm --filter @dockmark/worker lint
 ```
 
-`test` runs both the fast Hono/module tests and the runtime-backed Workers integration tests. The integration suite uses `@cloudflare/vitest-pool-workers`, applies committed D1 migrations, and exercises D1/KV behavior through Miniflare.
+`test` runs both the fast Hono/module tests and the runtime-backed Workers integration tests. The integration suite uses `@cloudflare/vitest-plugin`, applies committed D1 migrations, and exercises D1/KV behavior through Miniflare.
 
 ## Deployment
 
