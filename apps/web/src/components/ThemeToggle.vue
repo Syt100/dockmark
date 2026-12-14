@@ -37,6 +37,6 @@ function toggleTheme() {
 
 <template>
   <AppIconButton :label="label" @click="toggleTheme">
-    <AppIcon class="h-5 w-5" :name="isDark ? 'sun' : 'moon'" />
+    <AppIcon class="dm-theme-icon h-5 w-5" :name="isDark ? 'sun' : 'moon'" />
   </AppIconButton>
 </template>

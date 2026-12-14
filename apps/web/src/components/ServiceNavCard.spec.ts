@@ -68,6 +68,7 @@ describe('ServiceNavCard', () => {
     expect(openLink.attributes('href')).toBe('https://photos.example.test')
     expect(openLink.classes()).toContain('after:absolute')
     expect(openLink.classes()).toContain('after:inset-0')
+    expect(openLink.get('.dm-arrow').classes()).toContain('dm-arrow')
     expect(wrapper.get('article').classes()).toContain('relative')
 
     const editLink = wrapper.get('a[aria-label="编辑服务"]')
@@ -77,16 +78,32 @@ describe('ServiceNavCard', () => {
     expect(editLink.classes().some((className) => className.includes('opacity-0'))).toBe(false)
   })
 
-  it('keeps secondary endpoints in a collapsed details disclosure', () => {
+  it('toggles secondary endpoints with an accessible animated disclosure', async () => {
     const wrapper = mountCard()
 
-    const details = wrapper.get('details')
-    expect(details.attributes('open')).toBeUndefined()
-    expect(details.classes()).toContain('relative')
-    expect(details.classes()).toContain('z-10')
-    expect(details.text()).toContain('其他地址')
-    expect(details.text()).toContain('1')
-    expect(wrapper.get('a[href="http://192.168.1.10:2283"]').text()).toContain('内网')
+    const toggle = wrapper.get('button[aria-controls]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toContain('其他地址')
+    expect(toggle.text()).toContain('1')
+
+    const collapse = wrapper.get(`[id="${toggle.attributes('aria-controls')}"]`)
+    expect(collapse.classes()).toContain('dm-collapse')
+    expect(collapse.classes()).not.toContain('is-open')
+    expect(collapse.attributes('aria-hidden')).toBe('true')
+    expect(collapse.get('a[href="http://192.168.1.10:2283"]').text()).toContain('内网')
+    expect(collapse.get('a[href="http://192.168.1.10:2283"]').classes()).toContain(
+      'dm-collapse-item',
+    )
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.get('.dm-disclosure-chevron').classes()).toContain('is-open')
+    expect(collapse.classes()).toContain('is-open')
+    expect(collapse.attributes('aria-hidden')).toBe('false')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(collapse.classes()).not.toContain('is-open')
   })
 
   it('shows an empty state without an open link when no endpoint exists', () => {
@@ -94,6 +111,6 @@ describe('ServiceNavCard', () => {
 
     expect(wrapper.text()).toContain('未配置地址')
     expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
-    expect(wrapper.find('details').exists()).toBe(false)
+    expect(wrapper.find('button[aria-controls]').exists()).toBe(false)
   })
 })

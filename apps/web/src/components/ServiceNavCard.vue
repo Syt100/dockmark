@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import type { ServiceItem } from '@dockmark/shared'
@@ -27,6 +27,8 @@ const secondaryEndpoints = computed(() => {
 
   return props.item.endpoints.filter((endpoint) => endpoint.id !== primary.id)
 })
+const isSecondaryOpen = ref(false)
+const secondaryEndpointsId = computed(() => `service-${props.item.id}-secondary-endpoints`)
 
 function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
   return endpoint.label !== endpointKindLabels[endpoint.kind]
@@ -92,7 +94,7 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
         </span>
         <span class="flex shrink-0 items-center gap-1 text-sm font-semibold">
           打开
-          <AppIcon class="h-3.5 w-3.5" name="arrow-up-right" />
+          <AppIcon class="dm-arrow h-3.5 w-3.5" name="arrow-up-right" />
         </span>
       </a>
       <p
@@ -103,12 +105,16 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
       </p>
     </div>
 
-    <details
+    <div
       v-if="secondaryEndpoints.length > 0"
       class="relative z-10 mt-2 rounded-[var(--dm-radius-control)]"
     >
-      <summary
-        class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--dm-radius-control)] px-3.5 py-2 text-xs font-medium text-[var(--dm-text-muted)] transition-colors hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
+      <button
+        type="button"
+        :aria-expanded="isSecondaryOpen"
+        :aria-controls="secondaryEndpointsId"
+        class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--dm-radius-control)] px-3.5 py-2 text-xs font-medium text-[var(--dm-text-muted)] transition-colors hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
+        @click="isSecondaryOpen = !isSecondaryOpen"
       >
         <span class="flex items-center gap-1.5">
           <AppIcon class="h-3.5 w-3.5" name="link" />
@@ -120,28 +126,43 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
           >
             {{ secondaryEndpoints.length }}
           </span>
-          <AppIcon class="dm-disclosure-chevron h-3.5 w-3.5" name="chevron-down" />
+          <AppIcon
+            :class="['dm-disclosure-chevron h-3.5 w-3.5', isSecondaryOpen ? 'is-open' : '']"
+            name="chevron-down"
+          />
         </span>
-      </summary>
-      <div class="mt-1 grid gap-1 border-t border-[var(--dm-border)] pt-2">
-        <a
-          v-for="endpoint in secondaryEndpoints"
-          :key="endpoint.id"
-          class="relative z-10 grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--dm-radius-control)] px-3.5 py-2 text-sm text-[var(--dm-text-muted)] transition-colors hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
-          :href="endpoint.url"
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          <span class="min-w-0 truncate font-medium">{{ endpoint.label }}</span>
-          <span class="flex shrink-0 items-center gap-1.5">
-            <AppBadge v-if="shouldShowEndpointKind(endpoint)">
-              {{ endpointKindLabels[endpoint.kind] }}
-            </AppBadge>
-            <AppIcon class="h-3.5 w-3.5 opacity-50" name="arrow-up-right" />
-          </span>
-        </a>
+      </button>
+      <div
+        :id="secondaryEndpointsId"
+        :aria-hidden="!isSecondaryOpen"
+        :class="['dm-collapse', isSecondaryOpen ? 'is-open' : '']"
+        :inert="!isSecondaryOpen"
+      >
+        <div class="min-h-0 overflow-hidden">
+          <div class="pt-1">
+            <div class="grid gap-1 border-t border-[var(--dm-border)] pt-2">
+              <a
+                v-for="(endpoint, index) in secondaryEndpoints"
+                :key="endpoint.id"
+                :style="{ '--dm-item-index': index }"
+                class="dm-collapse-item relative z-10 grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--dm-radius-control)] px-3.5 py-2 text-sm text-[var(--dm-text-muted)] transition-colors hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
+                :href="endpoint.url"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                <span class="min-w-0 truncate font-medium">{{ endpoint.label }}</span>
+                <span class="flex shrink-0 items-center gap-1.5">
+                  <AppBadge v-if="shouldShowEndpointKind(endpoint)">
+                    {{ endpointKindLabels[endpoint.kind] }}
+                  </AppBadge>
+                  <AppIcon class="dm-arrow h-3.5 w-3.5 opacity-50" name="arrow-up-right" />
+                </span>
+              </a>
+            </div>
+          </div>
+        </div>
       </div>
-    </details>
+    </div>
 
     <div v-if="item.credentialHint || item.tags.length > 0" class="mt-auto pt-3">
       <p

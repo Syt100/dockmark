@@ -440,193 +440,202 @@ async function executeImport() {
             </div>
           </div>
 
-          <section
-            v-if="preview"
-            class="mt-4 grid gap-3 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface-muted)] p-4"
+          <Transition name="dm-list">
+            <section
+              v-if="preview"
+              class="mt-4 grid gap-3 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface-muted)] p-4"
+            >
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-base font-semibold text-[var(--dm-text)]">
+                  {{ preview.ok ? '预检通过' : '预检未通过' }}
+                </p>
+                <span class="text-sm text-[var(--dm-text-muted)]">{{ modeLabel }}</span>
+              </div>
+
+              <dl
+                v-if="summary"
+                class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4"
+                aria-label="导入摘要"
+              >
+                <div
+                  class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
+                >
+                  <dt class="text-xs text-[var(--dm-text-subtle)]">分类</dt>
+                  <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
+                    {{ summary.categories }}
+                  </dd>
+                </div>
+                <div
+                  class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
+                >
+                  <dt class="text-xs text-[var(--dm-text-subtle)]">标签</dt>
+                  <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
+                    {{ summary.tags }}
+                  </dd>
+                </div>
+                <div
+                  class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
+                >
+                  <dt class="text-xs text-[var(--dm-text-subtle)]">服务</dt>
+                  <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
+                    {{ summary.items }}
+                  </dd>
+                </div>
+                <div
+                  class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
+                >
+                  <dt class="text-xs text-[var(--dm-text-subtle)]">地址</dt>
+                  <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
+                    {{ summary.endpoints }}
+                  </dd>
+                </div>
+              </dl>
+
+              <div
+                v-if="importableSummary && skippedSummary"
+                class="grid gap-3 border-t border-[var(--dm-border)] pt-3 text-sm sm:grid-cols-2"
+              >
+                <div>
+                  <h4 class="font-medium text-[var(--dm-text)]">可导入</h4>
+                  <p class="mt-1 text-[var(--dm-text-muted)]">
+                    {{ importableSummary.categories }} 个分类，{{
+                      importableSummary.tags
+                    }}
+                    个标签，{{ importableSummary.items }} 个服务，{{ importableSummary.endpoints }}
+                    个地址
+                  </p>
+                </div>
+                <div>
+                  <h4 class="font-medium text-[var(--dm-text)]">将跳过</h4>
+                  <p class="mt-1 text-[var(--dm-text-muted)]">
+                    {{ skippedSummary.categories }} 个分类，{{ skippedSummary.tags }} 个标签，{{
+                      skippedSummary.items
+                    }}
+                    个服务，{{ skippedSummary.endpoints }} 个地址
+                  </p>
+                </div>
+              </div>
+
+              <div
+                v-if="hasImportableDetails || hasSkippedDetails"
+                class="grid gap-3 border-t border-[var(--dm-border)] pt-3 text-sm md:grid-cols-2"
+              >
+                <section v-if="hasImportableDetails">
+                  <h4 class="font-medium text-[var(--dm-text)]">将导入的记录</h4>
+                  <div class="mt-2 grid gap-2 text-[var(--dm-text-muted)]">
+                    <p v-if="preview.details?.importable.categories.length">
+                      分类：{{
+                        preview.details.importable.categories.map((item) => item.name).join('、')
+                      }}
+                    </p>
+                    <p v-if="preview.details?.importable.tags.length">
+                      标签：{{
+                        preview.details.importable.tags.map((item) => item.name).join('、')
+                      }}
+                    </p>
+                    <p v-if="preview.details?.importable.items.length">
+                      服务：{{
+                        preview.details.importable.items.map((item) => item.name).join('、')
+                      }}
+                    </p>
+                  </div>
+                </section>
+                <section v-if="hasSkippedDetails">
+                  <h4 class="font-medium text-[var(--dm-text)]">将跳过的记录</h4>
+                  <div class="mt-2 grid gap-2 text-[var(--dm-text-muted)]">
+                    <p v-if="preview.details?.skipped.categories.length">
+                      分类：{{
+                        preview.details.skipped.categories.map((item) => item.name).join('、')
+                      }}
+                    </p>
+                    <p v-if="preview.details?.skipped.tags.length">
+                      标签：{{ preview.details.skipped.tags.map((item) => item.name).join('、') }}
+                    </p>
+                    <p v-if="preview.details?.skipped.items.length">
+                      服务：{{ preview.details.skipped.items.map((item) => item.name).join('、') }}
+                    </p>
+                  </div>
+                </section>
+              </div>
+
+              <div v-if="groupedIssues.length > 0" class="grid gap-3">
+                <section
+                  v-for="group in groupedIssues"
+                  :key="group.key"
+                  class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-3"
+                >
+                  <h4 class="text-sm font-medium text-[var(--dm-text)]">{{ group.label }}</h4>
+                  <ul class="mt-2 grid gap-1 text-sm">
+                    <li
+                      v-for="issue in group.issues"
+                      :key="`${issue.kind}:${issue.entityType}:${issue.entityId ?? ''}:${issue.field ?? ''}:${issue.message}`"
+                      :class="
+                        issue.severity === 'error'
+                          ? 'text-[var(--dm-danger)]'
+                          : 'text-[var(--dm-text-muted)]'
+                      "
+                    >
+                      {{ issue.message }}
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </section>
+          </Transition>
+        </li>
+
+        <Transition name="dm-list">
+          <li
+            v-if="preview && preview.ok"
+            class="rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-4"
           >
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <p class="text-base font-semibold text-[var(--dm-text)]">
-                {{ preview.ok ? '预检通过' : '预检未通过' }}
+            <div class="flex items-center gap-3">
+              <span
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--dm-primary-soft)] text-xs font-semibold text-[var(--dm-primary)]"
+              >
+                4
+              </span>
+              <h3 class="text-sm font-semibold text-[var(--dm-text)]">确认导入</h3>
+            </div>
+
+            <div
+              v-if="mode === 'replaceAll'"
+              class="mt-3 rounded-[var(--dm-radius-control)] border border-[var(--dm-danger)] bg-[var(--dm-danger-soft)] p-3 text-sm text-[var(--dm-danger)]"
+            >
+              <p v-if="currentSummary">
+                当前数据：{{ currentSummary.categories }} 个分类，{{
+                  currentSummary.tags
+                }}
+                个标签，{{ currentSummary.items }} 个服务，{{ currentSummary.endpoints }} 个地址。
               </p>
-              <span class="text-sm text-[var(--dm-text-muted)]">{{ modeLabel }}</span>
+              <label class="mt-2 grid gap-1">
+                <span class="font-medium">输入“替换全部”以确认</span>
+                <input
+                  v-model="replaceAllConfirmation"
+                  class="min-h-10 rounded-[var(--dm-radius-control)] border border-[var(--dm-danger)] bg-[var(--dm-surface)] px-3 py-2 text-sm text-[var(--dm-text)]"
+                  autocomplete="off"
+                  type="text"
+                />
+              </label>
             </div>
 
-            <dl
-              v-if="summary"
-              class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4"
-              aria-label="导入摘要"
-            >
-              <div
-                class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
-              >
-                <dt class="text-xs text-[var(--dm-text-subtle)]">分类</dt>
-                <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
-                  {{ summary.categories }}
-                </dd>
-              </div>
-              <div
-                class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
-              >
-                <dt class="text-xs text-[var(--dm-text-subtle)]">标签</dt>
-                <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
-                  {{ summary.tags }}
-                </dd>
-              </div>
-              <div
-                class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
-              >
-                <dt class="text-xs text-[var(--dm-text-subtle)]">服务</dt>
-                <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
-                  {{ summary.items }}
-                </dd>
-              </div>
-              <div
-                class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] px-3 py-2"
-              >
-                <dt class="text-xs text-[var(--dm-text-subtle)]">地址</dt>
-                <dd class="mt-0.5 text-base font-semibold text-[var(--dm-text)]">
-                  {{ summary.endpoints }}
-                </dd>
-              </div>
-            </dl>
-
-            <div
-              v-if="importableSummary && skippedSummary"
-              class="grid gap-3 border-t border-[var(--dm-border)] pt-3 text-sm sm:grid-cols-2"
-            >
-              <div>
-                <h4 class="font-medium text-[var(--dm-text)]">可导入</h4>
-                <p class="mt-1 text-[var(--dm-text-muted)]">
-                  {{ importableSummary.categories }} 个分类，{{ importableSummary.tags }} 个标签，{{
-                    importableSummary.items
-                  }}
-                  个服务，{{ importableSummary.endpoints }} 个地址
-                </p>
-              </div>
-              <div>
-                <h4 class="font-medium text-[var(--dm-text)]">将跳过</h4>
-                <p class="mt-1 text-[var(--dm-text-muted)]">
-                  {{ skippedSummary.categories }} 个分类，{{ skippedSummary.tags }} 个标签，{{
-                    skippedSummary.items
-                  }}
-                  个服务，{{ skippedSummary.endpoints }} 个地址
-                </p>
-              </div>
-            </div>
-
-            <div
-              v-if="hasImportableDetails || hasSkippedDetails"
-              class="grid gap-3 border-t border-[var(--dm-border)] pt-3 text-sm md:grid-cols-2"
-            >
-              <section v-if="hasImportableDetails">
-                <h4 class="font-medium text-[var(--dm-text)]">将导入的记录</h4>
-                <div class="mt-2 grid gap-2 text-[var(--dm-text-muted)]">
-                  <p v-if="preview.details?.importable.categories.length">
-                    分类：{{
-                      preview.details.importable.categories.map((item) => item.name).join('、')
-                    }}
-                  </p>
-                  <p v-if="preview.details?.importable.tags.length">
-                    标签：{{ preview.details.importable.tags.map((item) => item.name).join('、') }}
-                  </p>
-                  <p v-if="preview.details?.importable.items.length">
-                    服务：{{ preview.details.importable.items.map((item) => item.name).join('、') }}
-                  </p>
-                </div>
-              </section>
-              <section v-if="hasSkippedDetails">
-                <h4 class="font-medium text-[var(--dm-text)]">将跳过的记录</h4>
-                <div class="mt-2 grid gap-2 text-[var(--dm-text-muted)]">
-                  <p v-if="preview.details?.skipped.categories.length">
-                    分类：{{
-                      preview.details.skipped.categories.map((item) => item.name).join('、')
-                    }}
-                  </p>
-                  <p v-if="preview.details?.skipped.tags.length">
-                    标签：{{ preview.details.skipped.tags.map((item) => item.name).join('、') }}
-                  </p>
-                  <p v-if="preview.details?.skipped.items.length">
-                    服务：{{ preview.details.skipped.items.map((item) => item.name).join('、') }}
-                  </p>
-                </div>
-              </section>
-            </div>
-
-            <div v-if="groupedIssues.length > 0" class="grid gap-3">
-              <section
-                v-for="group in groupedIssues"
-                :key="group.key"
-                class="rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-3"
-              >
-                <h4 class="text-sm font-medium text-[var(--dm-text)]">{{ group.label }}</h4>
-                <ul class="mt-2 grid gap-1 text-sm">
-                  <li
-                    v-for="issue in group.issues"
-                    :key="`${issue.kind}:${issue.entityType}:${issue.entityId ?? ''}:${issue.field ?? ''}:${issue.message}`"
-                    :class="
-                      issue.severity === 'error'
-                        ? 'text-[var(--dm-danger)]'
-                        : 'text-[var(--dm-text-muted)]'
-                    "
-                  >
-                    {{ issue.message }}
-                  </li>
-                </ul>
-              </section>
-            </div>
-          </section>
-        </li>
-
-        <li
-          v-if="preview && preview.ok"
-          class="rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-4"
-        >
-          <div class="flex items-center gap-3">
-            <span
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--dm-primary-soft)] text-xs font-semibold text-[var(--dm-primary)]"
-            >
-              4
-            </span>
-            <h3 class="text-sm font-semibold text-[var(--dm-text)]">确认导入</h3>
-          </div>
-
-          <div
-            v-if="mode === 'replaceAll'"
-            class="mt-3 rounded-[var(--dm-radius-control)] border border-[var(--dm-danger)] bg-[var(--dm-danger-soft)] p-3 text-sm text-[var(--dm-danger)]"
-          >
-            <p v-if="currentSummary">
-              当前数据：{{ currentSummary.categories }} 个分类，{{ currentSummary.tags }} 个标签，{{
-                currentSummary.items
-              }}
-              个服务，{{ currentSummary.endpoints }} 个地址。
+            <p class="mt-3 text-sm leading-6 text-[var(--dm-text-muted)]">
+              {{ importConfirmationText }}
             </p>
-            <label class="mt-2 grid gap-1">
-              <span class="font-medium">输入“替换全部”以确认</span>
-              <input
-                v-model="replaceAllConfirmation"
-                class="min-h-10 rounded-[var(--dm-radius-control)] border border-[var(--dm-danger)] bg-[var(--dm-surface)] px-3 py-2 text-sm text-[var(--dm-text)]"
-                autocomplete="off"
-                type="text"
-              />
-            </label>
-          </div>
-
-          <p class="mt-3 text-sm leading-6 text-[var(--dm-text-muted)]">
-            {{ importConfirmationText }}
-          </p>
-          <div class="mt-3 flex justify-end">
-            <AppButton
-              class="w-full sm:w-auto"
-              type="button"
-              tone="primary"
-              :disabled="!canImport"
-              @click="executeImport"
-            >
-              <AppIcon class="mr-1.5 h-4 w-4" name="upload" />
-              {{ isImporting ? '导入中...' : '确认导入' }}
-            </AppButton>
-          </div>
-        </li>
+            <div class="mt-3 flex justify-end">
+              <AppButton
+                class="w-full sm:w-auto"
+                type="button"
+                tone="primary"
+                :disabled="!canImport"
+                @click="executeImport"
+              >
+                <AppIcon class="mr-1.5 h-4 w-4" name="upload" />
+                {{ isImporting ? '导入中...' : '确认导入' }}
+              </AppButton>
+            </div>
+          </li>
+        </Transition>
       </ol>
     </section>
   </main>

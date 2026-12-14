@@ -39,7 +39,7 @@ async function submit() {
 </script>
 
 <template>
-  <main class="mx-auto grid min-h-[70vh] max-w-md content-center">
+  <main class="dm-page-enter mx-auto grid min-h-[70vh] max-w-md content-center">
     <section class="dm-surface dm-card grid gap-6 p-6 sm:p-8">
       <div class="grid gap-4">
         <span

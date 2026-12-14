@@ -114,7 +114,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
             >
               {{ userInitial }}
             </span>
-            <span class="min-w-0 flex-1 truncate text-sm text-[var(--dm-text-muted)]">
+            <span
+              class="min-w-0 flex-1 truncate text-sm text-[var(--dm-text-muted)]"
+              :title="userLabel"
+            >
               {{ userLabel }}
             </span>
             <AppIconButton :disabled="loggingOut" label="退出登录" @click="logout">
@@ -215,7 +218,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
           >
             {{ userInitial }}
           </span>
-          <span class="min-w-0 flex-1 truncate text-sm text-[var(--dm-text-muted)]">
+          <span
+            class="min-w-0 flex-1 truncate text-sm text-[var(--dm-text-muted)]"
+            :title="userLabel"
+          >
             {{ userLabel }}
           </span>
         </div>
