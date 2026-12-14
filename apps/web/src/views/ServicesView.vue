@@ -245,6 +245,7 @@ watch(
                 label="搜索服务"
                 name="services-search"
                 placeholder="搜索服务、URL、分类或标签"
+                shortcut
               />
             </div>
 

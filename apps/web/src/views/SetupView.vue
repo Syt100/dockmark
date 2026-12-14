@@ -7,6 +7,7 @@ import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppInput from '../components/AppInput.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 
 const router = useRouter()
 
@@ -91,18 +92,16 @@ async function submit() {
           </label>
         </div>
 
-        <label class="grid gap-1.5">
-          <span class="dm-label">密码</span>
-          <AppInput
-            v-model="password"
-            autocomplete="new-password"
-            minlength="12"
-            name="password"
-            placeholder="至少 12 个字符"
-            required
-            type="password"
-          />
-        </label>
+        <PasswordInput
+          id="setup-password"
+          v-model="password"
+          autocomplete="new-password"
+          label="密码"
+          minlength="12"
+          name="password"
+          placeholder="至少 12 个字符"
+          required
+        />
 
         <AppButton :disabled="loading" class="mt-1 w-full" tone="primary" type="submit">
           {{ loading ? '正在初始化...' : '创建管理员' }}

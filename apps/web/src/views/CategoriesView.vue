@@ -91,6 +91,7 @@ watch(
           label="搜索分类"
           name="categories-search"
           placeholder="搜索分类、Slug 或颜色"
+          shortcut
         />
       </section>
 

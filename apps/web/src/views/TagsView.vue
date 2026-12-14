@@ -82,6 +82,7 @@ watch(
           label="搜索标签"
           name="tags-search"
           placeholder="搜索标签或 Slug"
+          shortcut
         />
       </section>
 

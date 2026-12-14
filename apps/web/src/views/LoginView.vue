@@ -7,6 +7,7 @@ import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppInput from '../components/AppInput.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -72,17 +73,15 @@ async function submit() {
           />
         </label>
 
-        <label class="grid gap-1.5">
-          <span class="dm-label">密码</span>
-          <AppInput
-            v-model="password"
-            autocomplete="current-password"
-            name="password"
-            placeholder="管理员密码"
-            required
-            type="password"
-          />
-        </label>
+        <PasswordInput
+          id="login-password"
+          v-model="password"
+          autocomplete="current-password"
+          label="密码"
+          name="password"
+          placeholder="管理员密码"
+          required
+        />
 
         <AppButton
           :disabled="loading || Boolean(configurationMessage)"

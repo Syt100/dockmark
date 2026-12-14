@@ -279,6 +279,12 @@ main.dm-page-enter {
   box-shadow: 0 0 0 3px var(--dm-focus-ring);
 }
 
+.dm-search-input::-webkit-search-cancel-button,
+.dm-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .dm-label {
   color: var(--dm-text-muted);
   font-size: 0.8125rem;
@@ -359,6 +365,21 @@ main.dm-page-enter {
 .dm-nav-link.is-active {
   background: var(--dm-primary-soft);
   color: var(--dm-primary);
+}
+
+.dm-nav-link svg {
+  transition: transform var(--dm-motion-base) var(--dm-motion-ease-out);
+}
+
+@media (hover: hover) {
+  .dm-nav-link:hover svg {
+    transform: translateX(0.125rem);
+  }
+}
+
+.dm-nav-link[aria-current='page'] svg,
+.dm-nav-link.is-active svg {
+  transform: scale(1.06);
 }
 
 .dm-nav-pill {
