@@ -10,7 +10,7 @@ Dockmark pull requests are validated by CI but cannot be opened as live environm
 - Apply migrations and idempotent demo seed data to the pull-request D1 before upload.
 - Delete the pull-request D1 automatically when the pull request is closed or merged.
 - Post or update a single GitHub pull request comment containing the preview link, the real PR head commit, and the preview D1 name.
-- Keep fork pull requests validation-only so Cloudflare deployment secrets are not exposed.
+- Keep fork and Dependabot pull requests validation-only so neither requires Cloudflare deployment secrets.
 
 ## Out of Scope
 - No production deployment behavior changes.

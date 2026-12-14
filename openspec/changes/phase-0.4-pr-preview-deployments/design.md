@@ -1,7 +1,7 @@
 # Design
 
 ## Approach
-Use Cloudflare Worker version uploads with aliased Preview URLs for pull requests. Preview deployment runs only after the existing validation job succeeds and only for pull requests whose head repository is `Syt100/dockmark`.
+Use Cloudflare Worker version uploads with aliased Preview URLs for same-repository pull requests after validation succeeds. Exclude Dependabot from preview and cleanup by checking the pull request author, which stays the same when a maintainer updates or closes the pull request.
 
 ## Preview Worker
 - Use a generated Wrangler configuration with Worker name `dockmark-preview`.

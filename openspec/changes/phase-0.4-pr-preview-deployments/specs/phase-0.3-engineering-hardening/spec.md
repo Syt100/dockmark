@@ -7,7 +7,7 @@
 Dockmark SHALL provide a live non-production preview for eligible pull requests after validation succeeds.
 
 #### Scenario: Same-repository pull request is validated
-- **WHEN** a pull request from the Dockmark repository passes the existing validation job
+- **WHEN** a same-repository pull request authored by someone other than Dependabot passes validation
 - **THEN** CI SHALL upload a Cloudflare Worker preview version
 - **AND** the preview SHALL use a stable alias derived from the pull request number
 - **AND** subsequent commits to the same pull request SHALL update that alias.
@@ -16,6 +16,11 @@ Dockmark SHALL provide a live non-production preview for eligible pull requests 
 - **WHEN** a pull request head belongs to a fork
 - **THEN** CI SHALL run validation only
 - **AND** Cloudflare deployment secrets SHALL NOT be exposed to the fork workflow.
+
+#### Scenario: Dependabot opens a dependency update
+- **WHEN** the pull request author is `dependabot[bot]`
+- **THEN** CI SHALL validate the update without deploying a preview
+- **AND** closing or merging the pull request SHALL skip preview D1 cleanup even when a maintainer closes it.
 
 ### Requirement: Preview Data Isolation
 

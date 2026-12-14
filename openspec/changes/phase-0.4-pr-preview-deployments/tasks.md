@@ -9,6 +9,6 @@
 - [x] Create one isolated `dockmark-preview-pr-<number>` D1 database per pull request.
 - [x] Delete the pull-request D1 automatically on PR close or merge.
 - [x] Remove first-run preview Worker bootstrap deployment logic now that the Worker exists.
-- [x] Keep fork pull requests validation-only and preserve production deployment behavior.
+- [x] Keep fork and Dependabot pull requests validation-only and preserve production deployment behavior.
 - [x] Run workspace validation, Cloudflare type generation checks, and deploy dry run.
 - [ ] Run `openspec validate --all --strict --no-interactive` before merge in an environment with the OpenSpec CLI available.
