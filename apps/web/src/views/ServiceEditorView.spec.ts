@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -237,6 +238,60 @@ describe('ServiceEditorView', () => {
     )
     expect(wrapper.text()).not.toContain('保存后将使用主地址的 favicon')
 
+    vi.unstubAllGlobals()
+  })
+
+  it('confirms before leaving a create form with unsaved changes', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      const path = String(input)
+
+      if (path === '/api/categories' || path === '/api/tags') {
+        return new Promise<Response>(() => {})
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ServiceEditorView, {
+      global: {
+        plugins: [router],
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
+
+    await wrapper.get('input').setValue('新的服务')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/services/new')
+
+    await wrapper.get('[data-confirm-cancel]').trigger('click')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+
+    const cancel = wrapper.findAll('button').find((button) => button.text() === '取消')
+    expect(cancel).toBeDefined()
+    await cancel!.trigger('click')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(true)
+
+    const discard = wrapper
+      .find('[role="alertdialog"]')
+      .findAll('button')
+      .find((button) => button.text().includes('放弃并离开'))
+    expect(discard).toBeDefined()
+    await discard!.trigger('click')
+
+    await new Promise((resolve) => window.setTimeout(resolve, 300))
+    expect(router.currentRoute.value.path).toBe('/services')
+
+    wrapper.unmount()
     vi.unstubAllGlobals()
   })
 })

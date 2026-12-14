@@ -15,6 +15,7 @@ const icons: Record<string, string[]> = {
   check: ['M5 12.5l4.5 4.5L19 7'],
   'chevron-down': ['M6 9l6 6 6-6'],
   close: ['M6 6l12 12', 'M18 6 6 18'],
+  copy: ['M9 9h10v10H9z', 'M5 15H4V4h10v1'],
   download: ['M12 4v12', 'M7 11l5 5 5-5', 'M4 20h16'],
   edit: ['M4 20h4L19 9l-4-4L4 16v4Z', 'M13.5 6.5l4 4'],
   ellipsis: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],

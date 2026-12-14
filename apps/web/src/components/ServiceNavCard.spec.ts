@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { dismissToast, useToast } from '../composables/toast'
 import ServiceNavCard from './ServiceNavCard.vue'
 
 const item = {
@@ -61,6 +62,11 @@ function mountCard(overrides: Record<string, unknown> = {}) {
 }
 
 describe('ServiceNavCard', () => {
+  afterEach(() => {
+    dismissToast()
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
   it('uses the primary endpoint as the card-wide open action with an icon-only edit action', () => {
     const wrapper = mountCard()
 
@@ -112,5 +118,20 @@ describe('ServiceNavCard', () => {
     expect(wrapper.text()).toContain('未配置地址')
     expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-controls]').exists()).toBe(false)
+  })
+
+  it('copies the primary endpoint URL without opening the card link', async () => {
+    const writeText = vi.fn<(data: string) => Promise<void>>().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    const wrapper = mountCard()
+
+    await wrapper.get('button[aria-label="复制主地址"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith('https://photos.example.test')
+    expect(useToast().toast.value?.message).toBe('地址已复制')
   })
 })

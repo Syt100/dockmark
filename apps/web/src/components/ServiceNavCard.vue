@@ -4,6 +4,8 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import type { ServiceItem } from '@dockmark/shared'
 
+import { showToast } from '../composables/toast'
+import { copyTextToClipboard } from '../ui/clipboard'
 import { endpointKindLabels, statusLabels, statusToneClasses } from '../ui/labels'
 import AppBadge from './AppBadge.vue'
 import AppIcon from './AppIcon.vue'
@@ -32,6 +34,17 @@ const secondaryEndpointsId = computed(() => `service-${props.item.id}-secondary-
 
 function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
   return endpoint.label !== endpointKindLabels[endpoint.kind]
+}
+
+async function copyPrimaryEndpoint() {
+  const primary = primaryEndpoint.value
+
+  if (!primary) {
+    return
+  }
+
+  const copied = await copyTextToClipboard(primary.url)
+  showToast(copied ? '地址已复制' : '复制失败，请手动复制', { tone: copied ? 'success' : 'error' })
 }
 </script>
 
@@ -74,13 +87,14 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
       </div>
     </div>
 
-    <div class="mt-4">
+    <div class="mt-4 flex items-stretch gap-2">
       <a
         v-if="primaryEndpoint"
         :aria-label="`打开 ${item.name}：${primaryEndpoint.label}`"
-        class="flex items-center justify-between gap-3 rounded-[var(--dm-radius-control)] bg-[var(--dm-primary-soft)] px-3.5 py-2.5 text-[var(--dm-primary)] transition-colors hover:bg-[var(--dm-primary-soft-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] after:absolute after:inset-0 after:content-['']"
+        class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-[var(--dm-radius-control)] bg-[var(--dm-primary-soft)] px-3.5 py-2.5 text-[var(--dm-primary)] transition-colors hover:bg-[var(--dm-primary-soft-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] after:absolute after:inset-0 after:content-['']"
         :href="primaryEndpoint.url"
         rel="noopener noreferrer"
+        :title="primaryEndpoint.url"
         target="_blank"
       >
         <span class="flex min-w-0 items-center gap-2">
@@ -97,9 +111,19 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
           <AppIcon class="dm-arrow h-3.5 w-3.5" name="arrow-up-right" />
         </span>
       </a>
+      <button
+        v-if="primaryEndpoint"
+        aria-label="复制主地址"
+        class="relative z-10 inline-flex w-11 shrink-0 items-center justify-center rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface)] text-[var(--dm-text-muted)] transition hover:border-[var(--dm-border-strong)] hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] active:scale-[0.96] motion-reduce:active:scale-100"
+        title="复制主地址"
+        type="button"
+        @click="copyPrimaryEndpoint"
+      >
+        <AppIcon class="h-4 w-4" name="copy" />
+      </button>
       <p
         v-else
-        class="rounded-[var(--dm-radius-control)] bg-[var(--dm-surface-muted)] px-3.5 py-2.5 text-sm text-[var(--dm-text-subtle)]"
+        class="flex-1 rounded-[var(--dm-radius-control)] bg-[var(--dm-surface-muted)] px-3.5 py-2.5 text-sm text-[var(--dm-text-subtle)]"
       >
         未配置地址
       </p>
@@ -168,6 +192,7 @@ function shouldShowEndpointKind(endpoint: ServiceItem['endpoints'][number]) {
       <p
         v-if="item.credentialHint"
         class="flex items-start gap-1.5 text-xs leading-5 text-[var(--dm-text-subtle)]"
+        :title="item.credentialHint"
       >
         <AppIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" name="lock" />
         <span class="min-w-0 break-words">{{ item.credentialHint }}</span>

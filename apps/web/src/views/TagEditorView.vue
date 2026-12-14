@@ -13,7 +13,7 @@ import ResponsiveEditorShell from '../components/ResponsiveEditorShell.vue'
 import { useMinimumVisibleLoading } from '../composables/minimumVisibleLoading'
 import { tagFormToInput, tagToForm } from './managementForms'
 
-type CloseEditor = (target?: RouteLocationRaw) => void
+type CloseEditor = (target?: RouteLocationRaw, force?: boolean) => void
 
 const route = useRoute()
 const error = ref<string | null>(null)
@@ -28,6 +28,9 @@ const form = reactive({
   slug: '',
 })
 
+const initialSnapshot = ref(JSON.stringify(form))
+const isDirty = computed(() => JSON.stringify(form) !== initialSnapshot.value)
+
 async function load() {
   if (!tagId.value) {
     return
@@ -38,6 +41,7 @@ async function load() {
 
   try {
     Object.assign(form, tagToForm(await fetchTag(tagId.value)))
+    initialSnapshot.value = JSON.stringify(form)
   } catch (caught) {
     error.value = toChineseError(caught, '加载标签失败')
   } finally {
@@ -54,10 +58,10 @@ async function submit(close: CloseEditor) {
 
     if (tagId.value) {
       await updateTag(tagId.value, input)
-      close({ path: '/tags', query: { saved: 'updated' } })
+      close({ path: '/tags', query: { saved: 'updated' } }, true)
     } else {
       await createTag(input)
-      close({ path: '/tags', query: { saved: 'created' } })
+      close({ path: '/tags', query: { saved: 'created' } }, true)
     }
   } catch (caught) {
     error.value = toChineseError(caught, '保存标签失败')
@@ -70,7 +74,11 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell :title="isEditing ? '编辑标签' : '新建标签'" back-to="/tags">
+  <ResponsiveEditorShell
+    :dirty="isDirty"
+    :title="isEditing ? '编辑标签' : '新建标签'"
+    back-to="/tags"
+  >
     <template #default="{ close }">
       <form
         id="tag-editor-form"

@@ -1,30 +1,53 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 
+import AppButton from './AppButton.vue'
 import AppIcon from './AppIcon.vue'
 import AppIconButton from './AppIconButton.vue'
 
-const props = defineProps<{
-  title: string
-  backTo: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    title: string
+    backTo: string
+    dirty?: boolean
+  }>(),
+  { dirty: false },
+)
+
+type CloseEditor = (target?: RouteLocationRaw, force?: boolean) => void
 
 defineSlots<{
-  default(props: { close: (target?: RouteLocationRaw) => void }): unknown
-  actions?(props: { close: (target?: RouteLocationRaw) => void }): unknown
+  default(props: { close: CloseEditor }): unknown
+  actions?(props: { close: CloseEditor }): unknown
 }>()
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'iframe',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
 
 const router = useRouter()
 const dialog = ref<HTMLElement | null>(null)
+const confirmDialog = ref<HTMLElement | null>(null)
 const previouslyFocused = ref<Element | null>(null)
+const closeTrigger = ref<HTMLElement | null>(null)
 const isVisible = ref(true)
 const isClosing = ref(false)
+const isConfirmingClose = ref(false)
 
 let mediaQuery: MediaQueryList | null = null
 let originalBodyOverflow = ''
 let isBodyLocked = false
 let pendingTarget: RouteLocationRaw = props.backTo
+let confirmTarget: RouteLocationRaw = props.backTo
 let closeFallbackTimer: number | null = null
 
 function getDesktopMediaQuery() {
@@ -50,7 +73,58 @@ function clearCloseFallback() {
   }
 }
 
-function close(target: RouteLocationRaw = props.backTo) {
+function getFocusable(container: HTMLElement | null) {
+  if (!container) {
+    return []
+  }
+
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.hasAttribute('disabled') &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      !element.closest('[inert]') &&
+      element.tabIndex >= 0,
+  )
+}
+
+function focusDialog() {
+  const focusable = getFocusable(dialog.value)
+  ;(focusable[0] ?? dialog.value)?.focus()
+}
+
+function trapFocus(event: KeyboardEvent, container: HTMLElement | null) {
+  if (event.key !== 'Tab') {
+    return
+  }
+
+  const focusable = getFocusable(container)
+
+  if (focusable.length === 0) {
+    event.preventDefault()
+    container?.focus()
+    return
+  }
+
+  const first = focusable[0]!
+  const last = focusable[focusable.length - 1]!
+  const active = document.activeElement
+  const isOutside = !container || active === container || !container.contains(active)
+
+  if (event.shiftKey) {
+    if (isOutside || active === first) {
+      event.preventDefault()
+      last.focus()
+    }
+    return
+  }
+
+  if (isOutside || active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+function performClose(target: RouteLocationRaw = props.backTo) {
   if (isClosing.value) {
     return
   }
@@ -66,6 +140,58 @@ function close(target: RouteLocationRaw = props.backTo) {
   closeFallbackTimer = window.setTimeout(() => {
     void finishClose()
   }, 260)
+}
+
+function close(target: RouteLocationRaw = props.backTo, force = false) {
+  if (isClosing.value || isConfirmingClose.value) {
+    return
+  }
+
+  if (props.dirty && !force) {
+    confirmTarget = target
+    const active = document.activeElement
+    closeTrigger.value = active instanceof HTMLElement ? active : null
+    isConfirmingClose.value = true
+    void nextTick(() => {
+      const cancel = confirmDialog.value?.querySelector<HTMLElement>('[data-confirm-cancel]')
+      ;(cancel ?? confirmDialog.value)?.focus()
+    })
+    return
+  }
+
+  performClose(target)
+}
+
+function cancelCloseConfirm() {
+  if (!isConfirmingClose.value) {
+    return
+  }
+
+  isConfirmingClose.value = false
+  const trigger = closeTrigger.value
+  closeTrigger.value = null
+
+  void nextTick(() => {
+    if (trigger?.isConnected) {
+      trigger.focus()
+      return
+    }
+
+    if (isDesktopEditor()) {
+      focusDialog()
+    }
+  })
+}
+
+function confirmClose() {
+  if (!isConfirmingClose.value) {
+    return
+  }
+
+  const target = confirmTarget
+  isConfirmingClose.value = false
+  closeTrigger.value = null
+  performClose(target)
 }
 
 async function finishClose() {
@@ -109,19 +235,29 @@ function syncBodyScrollLock() {
   }
 }
 
-function focusDialog() {
-  const focusable = dialog.value?.querySelector<HTMLElement>(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  )
-
-  ;(focusable ?? dialog.value)?.focus()
-}
-
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && isDesktopEditor()) {
+  if (isConfirmingClose.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      cancelCloseConfirm()
+      return
+    }
+
+    trapFocus(event, confirmDialog.value)
+    return
+  }
+
+  if (!isDesktopEditor() || !isVisible.value) {
+    return
+  }
+
+  if (event.key === 'Escape') {
     event.preventDefault()
     close()
+    return
   }
+
+  trapFocus(event, dialog.value)
 }
 
 onMounted(async () => {
@@ -149,15 +285,20 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <div class="md:hidden">
+    <div
+      :aria-hidden="isConfirmingClose ? 'true' : undefined"
+      class="md:hidden"
+      :inert="isConfirmingClose ? 'true' : undefined"
+    >
       <div class="mb-4 flex items-center gap-3">
-        <RouterLink
+        <button
           class="inline-flex min-h-10 items-center gap-1 rounded-[var(--dm-radius-control)] px-2 text-sm font-medium text-[var(--dm-text-muted)] transition hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
-          :to="backTo"
+          type="button"
+          @click="close()"
         >
           <AppIcon class="h-4 w-4" name="arrow-left" />
           返回
-        </RouterLink>
+        </button>
         <h1
           class="min-w-0 flex-1 truncate text-center text-base font-semibold tracking-tight text-[var(--dm-text)]"
         >
@@ -174,7 +315,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="hidden md:block">
+    <div
+      :aria-hidden="isConfirmingClose ? 'true' : undefined"
+      class="hidden md:block"
+      :inert="isConfirmingClose ? 'true' : undefined"
+    >
       <Transition appear name="dm-fade">
         <button
           v-if="isVisible"
@@ -218,5 +363,53 @@ onBeforeUnmount(() => {
         </Transition>
       </div>
     </div>
+
+    <Transition name="dm-fade">
+      <div v-if="isConfirmingClose" class="fixed inset-0 z-50 grid place-items-center p-4">
+        <button
+          class="absolute inset-0 cursor-default bg-[var(--dm-overlay)] backdrop-blur-[2px]"
+          type="button"
+          aria-label="继续编辑"
+          @click="cancelCloseConfirm"
+        ></button>
+        <section
+          ref="confirmDialog"
+          class="relative z-10 w-[min(24rem,calc(100vw-2rem))] rounded-[calc(var(--dm-radius-surface)+2px)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] p-5 shadow-[var(--dm-shadow-elevated)]"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="editor-unsaved-title"
+          aria-describedby="editor-unsaved-description"
+          tabindex="-1"
+        >
+          <div class="flex items-start gap-3">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dm-warning-soft)] text-[var(--dm-warning-text)]"
+            >
+              <AppIcon class="h-5 w-5" name="alert" />
+            </span>
+            <div class="min-w-0">
+              <h2
+                id="editor-unsaved-title"
+                class="text-base font-semibold tracking-tight text-[var(--dm-text)]"
+              >
+                放弃未保存的修改？
+              </h2>
+              <p
+                id="editor-unsaved-description"
+                class="mt-1 text-sm leading-6 text-[var(--dm-text-muted)]"
+              >
+                离开后，当前编辑内容将丢失。
+              </p>
+            </div>
+          </div>
+          <div class="mt-5 flex justify-end gap-2">
+            <AppButton data-confirm-cancel tone="ghost" type="button" @click="cancelCloseConfirm">
+              继续编辑
+            </AppButton>
+            <AppButton tone="danger" type="button" @click="confirmClose">放弃并离开</AppButton>
+          </div>
+        </section>
+      </div>
+    </Transition>
   </div>
 </template>

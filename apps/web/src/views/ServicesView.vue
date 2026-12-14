@@ -20,6 +20,8 @@ import SearchInput from '../components/SearchInput.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
 import ServiceNavCard from '../components/ServiceNavCard.vue'
 import { useManagementList } from '../composables/managementList'
+import { showToast } from '../composables/toast'
+import { copyTextToClipboard } from '../ui/clipboard'
 import { endpointKindLabels, statusLabels, statusToneClasses } from '../ui/labels'
 import { matchesSearchQuery } from '../ui/search'
 
@@ -210,6 +212,11 @@ onMounted(() => {
   applySavedFlash(route.query.saved)
   void load()
 })
+
+async function copyEndpointUrl(url: string) {
+  const copied = await copyTextToClipboard(url)
+  showToast(copied ? '地址已复制' : '复制失败，请手动复制', { tone: copied ? 'success' : 'error' })
+}
 
 watch(
   () => route.fullPath,
@@ -493,27 +500,44 @@ watch(
                 </td>
                 <td class="px-3 py-3.5 align-middle">
                   <template v-if="row.primaryEndpoint">
-                    <a
-                      class="dm-link inline-flex max-w-full items-center gap-1 truncate"
-                      :href="row.primaryEndpoint.url"
-                      target="_blank"
-                    >
-                      <span class="truncate">
-                        {{ row.primaryEndpoint.label
-                        }}<template
-                          v-if="
-                            row.primaryEndpoint.label !==
-                            endpointKindLabels[row.primaryEndpoint.kind]
-                          "
+                    <div class="flex items-start gap-1.5">
+                      <div class="min-w-0 flex-1">
+                        <a
+                          class="dm-link inline-flex max-w-full items-center gap-1 truncate"
+                          :href="row.primaryEndpoint.url"
+                          :title="row.primaryEndpoint.url"
+                          target="_blank"
                         >
-                          · {{ endpointKindLabels[row.primaryEndpoint.kind] }}
-                        </template>
-                      </span>
-                      <AppIcon class="h-3 w-3 shrink-0" name="arrow-up-right" />
-                    </a>
-                    <p class="mt-1 truncate text-xs text-[var(--dm-text-subtle)]">
-                      {{ row.primaryEndpoint.url }}
-                    </p>
+                          <span class="truncate">
+                            {{ row.primaryEndpoint.label
+                            }}<template
+                              v-if="
+                                row.primaryEndpoint.label !==
+                                endpointKindLabels[row.primaryEndpoint.kind]
+                              "
+                            >
+                              · {{ endpointKindLabels[row.primaryEndpoint.kind] }}
+                            </template>
+                          </span>
+                          <AppIcon class="h-3 w-3 shrink-0" name="arrow-up-right" />
+                        </a>
+                        <p
+                          class="mt-1 truncate text-xs text-[var(--dm-text-subtle)]"
+                          :title="row.primaryEndpoint.url"
+                        >
+                          {{ row.primaryEndpoint.url }}
+                        </p>
+                      </div>
+                      <button
+                        aria-label="复制主地址"
+                        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--dm-radius-control)] text-[var(--dm-text-muted)] transition hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] active:scale-[0.96] motion-reduce:active:scale-100"
+                        title="复制主地址"
+                        type="button"
+                        @click="copyEndpointUrl(row.primaryEndpoint.url)"
+                      >
+                        <AppIcon class="h-3.5 w-3.5" name="copy" />
+                      </button>
+                    </div>
                   </template>
                   <span v-else class="text-sm text-[var(--dm-text-subtle)]">未配置地址</span>
                 </td>
@@ -532,6 +556,7 @@ watch(
                         ? 'text-[var(--dm-text-muted)]'
                         : 'text-[var(--dm-text-subtle)]',
                     ]"
+                    :title="row.item.credentialHint || '未设置凭据提示'"
                   >
                     {{ row.item.credentialHint || '未设置凭据提示' }}
                   </p>
@@ -602,7 +627,8 @@ watch(
                 <a
                   v-if="row.primaryEndpoint"
                   :href="row.primaryEndpoint.url"
-                  class="dm-link min-w-0 break-all text-sm"
+                  class="dm-link min-w-0 flex-1 break-all text-sm"
+                  :title="row.primaryEndpoint.url"
                   target="_blank"
                 >
                   {{ row.primaryEndpoint.label
@@ -614,6 +640,16 @@ watch(
                     · {{ endpointKindLabels[row.primaryEndpoint.kind] }}
                   </template>
                 </a>
+                <button
+                  v-if="row.primaryEndpoint"
+                  aria-label="复制主地址"
+                  class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--dm-radius-control)] text-[var(--dm-text-muted)] transition hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] active:scale-[0.96] motion-reduce:active:scale-100"
+                  title="复制主地址"
+                  type="button"
+                  @click="copyEndpointUrl(row.primaryEndpoint.url)"
+                >
+                  <AppIcon class="h-3.5 w-3.5" name="copy" />
+                </button>
                 <p v-else class="text-sm text-[var(--dm-text-muted)]">未配置地址</p>
               </div>
             </div>
@@ -621,6 +657,7 @@ watch(
             <p
               v-if="row.item.credentialHint"
               class="mt-3 flex items-start gap-2 rounded-[var(--dm-radius-control)] bg-[var(--dm-surface-muted)] px-3 py-2 text-xs leading-5 text-[var(--dm-text-muted)]"
+              :title="row.item.credentialHint"
             >
               <AppIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" name="lock" />
               <span class="min-w-0 break-words">{{ row.item.credentialHint }}</span>

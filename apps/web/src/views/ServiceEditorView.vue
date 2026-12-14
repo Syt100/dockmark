@@ -19,7 +19,7 @@ import { useMinimumVisibleLoading } from '../composables/minimumVisibleLoading'
 import { endpointKindLabels, statusLabels } from '../ui/labels'
 import { serviceFormToInput, serviceToForm, type EndpointForm } from './managementForms'
 
-type CloseEditor = (target?: RouteLocationRaw) => void
+type CloseEditor = (target?: RouteLocationRaw, force?: boolean) => void
 
 const endpointKinds: EndpointKind[] = [
   'public',
@@ -84,9 +84,29 @@ const form = reactive({
   ] as EndpointForm[],
 })
 
+function createFormSnapshot() {
+  return JSON.stringify({
+    name: form.name,
+    categoryId: form.categoryId,
+    description: form.description,
+    icon: form.icon,
+    iconType: form.iconType,
+    credentialHint: form.credentialHint,
+    note: form.note,
+    status: form.status,
+    sortOrder: form.sortOrder,
+    endpoints: form.endpoints.map((endpoint) => ({ ...endpoint })),
+    tagIds: [...selectedTagIds.value].sort(),
+  })
+}
+
+const initialSnapshot = ref(createFormSnapshot())
+const isDirty = computed(() => createFormSnapshot() !== initialSnapshot.value)
+
 function applyItem(item: ServiceItem) {
   Object.assign(form, serviceToForm(item))
   selectedTagIds.value = item.tags.map((tag) => tag.id)
+  initialSnapshot.value = createFormSnapshot()
 }
 
 async function load() {
@@ -152,10 +172,10 @@ async function submit(close: CloseEditor) {
 
     if (itemId.value) {
       await updateItem(itemId.value, input)
-      close({ path: '/services', query: { saved: 'updated' } })
+      close({ path: '/services', query: { saved: 'updated' } }, true)
     } else {
       await createItem(input)
-      close({ path: '/services', query: { saved: 'created' } })
+      close({ path: '/services', query: { saved: 'created' } }, true)
     }
   } catch (caught) {
     error.value = toChineseError(caught, '保存服务失败')
@@ -168,7 +188,11 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell :title="isEditing ? '编辑服务' : '新建服务'" back-to="/services">
+  <ResponsiveEditorShell
+    :dirty="isDirty"
+    :title="isEditing ? '编辑服务' : '新建服务'"
+    back-to="/services"
+  >
     <template #default="{ close }">
       <form
         id="service-editor-form"

@@ -13,7 +13,7 @@ import ResponsiveEditorShell from '../components/ResponsiveEditorShell.vue'
 import { useMinimumVisibleLoading } from '../composables/minimumVisibleLoading'
 import { categoryFormToInput, categoryToForm } from './managementForms'
 
-type CloseEditor = (target?: RouteLocationRaw) => void
+type CloseEditor = (target?: RouteLocationRaw, force?: boolean) => void
 
 const route = useRoute()
 const error = ref<string | null>(null)
@@ -31,6 +31,9 @@ const form = reactive({
   sortOrder: 0,
 })
 
+const initialSnapshot = ref(JSON.stringify(form))
+const isDirty = computed(() => JSON.stringify(form) !== initialSnapshot.value)
+
 async function load() {
   if (!categoryId.value) {
     return
@@ -41,6 +44,7 @@ async function load() {
 
   try {
     Object.assign(form, categoryToForm(await fetchCategory(categoryId.value)))
+    initialSnapshot.value = JSON.stringify(form)
   } catch (caught) {
     error.value = toChineseError(caught, '加载分类失败')
   } finally {
@@ -57,10 +61,10 @@ async function submit(close: CloseEditor) {
 
     if (categoryId.value) {
       await updateCategory(categoryId.value, input)
-      close({ path: '/categories', query: { saved: 'updated' } })
+      close({ path: '/categories', query: { saved: 'updated' } }, true)
     } else {
       await createCategory(input)
-      close({ path: '/categories', query: { saved: 'created' } })
+      close({ path: '/categories', query: { saved: 'created' } }, true)
     }
   } catch (caught) {
     error.value = toChineseError(caught, '保存分类失败')
@@ -73,7 +77,11 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell :title="isEditing ? '编辑分类' : '新建分类'" back-to="/categories">
+  <ResponsiveEditorShell
+    :dirty="isDirty"
+    :title="isEditing ? '编辑分类' : '新建分类'"
+    back-to="/categories"
+  >
     <template #default="{ close }">
       <form
         id="category-editor-form"

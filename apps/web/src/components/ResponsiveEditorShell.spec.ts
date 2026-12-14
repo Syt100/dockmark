@@ -118,4 +118,87 @@ describe('ResponsiveEditorShell', () => {
     expect(scroller.text()).not.toContain('底部保存')
     expect(dialog.text()).toContain('底部保存')
   })
+
+  it('keeps Tab focus inside the desktop dialog', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default:
+          '<button id="slot-first">表单内容</button><button id="slot-last">最后一项</button>',
+      },
+    })
+
+    const dialog = wrapper.get('[role="dialog"]')
+    const buttons = dialog.findAll('button')
+    const first = buttons[0]!
+    const last = buttons[buttons.length - 1]!
+
+    last.element.focus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    expect(document.activeElement).toBe(first.element)
+
+    first.element.focus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }))
+    expect(document.activeElement).toBe(last.element)
+
+    wrapper.unmount()
+  })
+
+  it('asks before discarding unsaved changes and restores the editor on cancel', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+        dirty: true,
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<input name="service-name" value="changed" />',
+      },
+    })
+
+    await nextTick()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(true)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/services/new')
+    expect(document.activeElement?.hasAttribute('data-confirm-cancel')).toBe(true)
+
+    await wrapper.get('[data-confirm-cancel]').trigger('click')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    await wrapper
+      .get('[role="alertdialog"]')
+      .findAll('button')
+      .find((button) => button.text().includes('放弃并离开'))!
+      .trigger('click')
+
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+
+    await new Promise((resolve) => window.setTimeout(resolve, 300))
+    expect(router.currentRoute.value.path).toBe('/services')
+
+    wrapper.unmount()
+  })
 })

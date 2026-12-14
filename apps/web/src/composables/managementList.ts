@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue'
 
 import { toChineseError } from '../api/errors'
+import { showToast } from './toast'
 
 export type SavedFlashMessages = {
   created: string
@@ -76,7 +77,9 @@ export function useManagementList<T extends { id: string }>(options: {
       return false
     }
 
-    feedback.value = options.savedMessages[value]
+    const message = options.savedMessages[value]
+    feedback.value = message
+    showToast(message)
     return true
   }
 
@@ -88,6 +91,7 @@ export function useManagementList<T extends { id: string }>(options: {
       await options.deleteRecord(id)
       records.value = records.value.filter((record) => record.id !== id)
       feedback.value = options.deleteSuccessMessage
+      showToast(options.deleteSuccessMessage)
       await load()
     } catch (caught) {
       error.value = toChineseError(caught, options.deleteErrorMessage)

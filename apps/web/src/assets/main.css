@@ -552,6 +552,19 @@ main.dm-page-enter {
   transform: translateY(-0.25rem);
 }
 
+.dm-toast-enter-active,
+.dm-toast-leave-active {
+  transition:
+    opacity var(--dm-motion-base) var(--dm-motion-ease),
+    transform var(--dm-motion-base) var(--dm-motion-ease);
+}
+
+.dm-toast-enter-from,
+.dm-toast-leave-to {
+  opacity: 0;
+  transform: translateY(0.4rem) scale(0.98);
+}
+
 .dm-list-enter-active,
 .dm-list-leave-active {
   transition:
@@ -623,6 +636,8 @@ main.dm-page-enter {
   .dm-sheet-leave-to,
   .dm-feedback-enter-from,
   .dm-feedback-leave-to,
+  .dm-toast-enter-from,
+  .dm-toast-leave-to,
   .dm-list-enter-from,
   .dm-list-leave-to,
   .dm-collapse-item {

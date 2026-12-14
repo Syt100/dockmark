@@ -7,6 +7,7 @@ import AppBrand from './components/AppBrand.vue'
 import AppButton from './components/AppButton.vue'
 import AppIcon from './components/AppIcon.vue'
 import AppIconButton from './components/AppIconButton.vue'
+import AppToast from './components/AppToast.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 
 const route = useRoute()
@@ -243,6 +244,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         </AppButton>
       </section>
     </Transition>
+    <AppToast />
   </div>
 
   <div v-else class="flex min-h-screen flex-col text-[var(--dm-text)]">
@@ -257,5 +259,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
     >
       <RouterView />
     </div>
+    <AppToast />
   </div>
 </template>
