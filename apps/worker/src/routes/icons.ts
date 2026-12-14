@@ -57,7 +57,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
                 'https://github.com/',
               ].includes(input.url)
             ) {
-              c.header('X-Icon-Preview', event, { append: true })
+              c.res.headers.append('X-Icon-Preview', event)
             }
           }
         : undefined,
