@@ -1,6 +1,8 @@
 import {
   automaticIconLimits,
-  conventionalIconPaths,
+  conventionalCandidates,
+  discoverManifestCandidates,
+  largestDeclaredSize,
   rankIconCandidates,
   type IconCandidate,
 } from '@dockmark/shared'
@@ -17,19 +19,6 @@ export type BrowserIconDiscoveryResult =
       width?: number
       height?: number
     }
-
-function largestSize(value: string | null): number | undefined {
-  if (!value) return undefined
-
-  let largest = 0
-  for (const token of value.toLowerCase().split(/\s+/)) {
-    const match = /^(\d+)x(\d+)$/.exec(token)
-    if (!match) continue
-    largest = Math.max(largest, Number(match[1]), Number(match[2]))
-  }
-
-  return largest || undefined
-}
 
 function declaredCandidates(
   document: Document,
@@ -67,7 +56,7 @@ function declaredCandidates(
       url,
       source: isApple ? 'apple-touch-icon' : 'html-icon',
       mimeType: link.getAttribute('type') || undefined,
-      size: largestSize(link.getAttribute('sizes')),
+      size: largestDeclaredSize(link.getAttribute('sizes') ?? undefined),
     })
   }
 
@@ -75,31 +64,6 @@ function declaredCandidates(
     candidates,
     manifestUrls: [...new Set(manifestUrls)].slice(0, 1),
   }
-}
-
-function manifestCandidates(manifest: unknown, manifestUrl: URL): IconCandidate[] {
-  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) return []
-  const icons = (manifest as Record<string, unknown>).icons
-  if (!Array.isArray(icons)) return []
-
-  const result: IconCandidate[] = []
-  for (const icon of icons) {
-    if (typeof icon !== 'object' || icon === null || Array.isArray(icon)) continue
-    const record = icon as Record<string, unknown>
-    if (typeof record.src !== 'string' || !record.src.trim()) continue
-
-    try {
-      result.push({
-        url: new URL(record.src, manifestUrl).toString(),
-        source: 'manifest',
-        mimeType: typeof record.type === 'string' ? record.type : undefined,
-        size: largestSize(typeof record.sizes === 'string' ? record.sizes : null),
-      })
-    } catch {
-      // Ignore malformed manifest entries.
-    }
-  }
-  return result
 }
 
 async function fetchWithTimeout(url: string, accept: string): Promise<Response> {
@@ -225,16 +189,9 @@ function probeExternalImage(url: string): Promise<BrowserIconDiscoveryResult | n
   })
 }
 
-function conventionalCandidates(pageUrl: URL): IconCandidate[] {
-  return conventionalIconPaths.map((path) => ({
-    url: new URL(path, pageUrl.origin).toString(),
-    source: 'conventional' as const,
-  }))
-}
-
-export async function discoverIconInBrowser(
+export async function* discoverIconInBrowser(
   sourceUrl: string,
-): Promise<BrowserIconDiscoveryResult> {
+): AsyncGenerator<BrowserIconDiscoveryResult> {
   const source = new URL(sourceUrl)
   if (source.protocol !== 'http:' && source.protocol !== 'https:') {
     throw new Error('浏览器图标获取仅支持 HTTP 或 HTTPS 地址')
@@ -256,7 +213,8 @@ export async function discoverIconInBrowser(
       if (contentType.startsWith('image/')) {
         const blob = await readBoundedBlob(pageResponse, automaticIconLimits.maxIconBytes)
         if (blob.size > 0) {
-          return { kind: 'blob', blob, sourceUrl: effectiveUrl.toString() }
+          yield { kind: 'blob', blob, sourceUrl: effectiveUrl.toString() }
+          return
         }
       } else {
         const html = new TextDecoder().decode(
@@ -275,7 +233,7 @@ export async function discoverIconInBrowser(
             if (!response.ok) continue
             const text = await readBoundedText(response, automaticIconLimits.maxManifestBytes)
             candidates.push(
-              ...manifestCandidates(JSON.parse(text), new URL(response.url || manifestUrl)),
+              ...discoverManifestCandidates(JSON.parse(text), new URL(response.url || manifestUrl)),
             )
           } catch {
             // Manifest discovery is optional.
@@ -290,15 +248,15 @@ export async function discoverIconInBrowser(
   candidates.push(...conventionalCandidates(effectiveUrl))
   const ranked = rankIconCandidates(candidates)
 
+  const unreadable: IconCandidate[] = []
   for (const candidate of ranked) {
     const readable = await readBlobCandidate(candidate)
-    if (readable) return readable
+    if (readable) yield readable
+    else unreadable.push(candidate)
   }
 
-  for (const candidate of ranked) {
+  for (const candidate of unreadable) {
     const external = await probeExternalImage(candidate.url)
-    if (external) return external
+    if (external) yield external
   }
-
-  throw new Error('浏览器没有找到可用的网站图标；可能受到 CORS、混合内容或网络策略限制')
 }

@@ -1,9 +1,11 @@
+import { discoverManifestCandidates } from '@dockmark/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import app from '../src/index'
+import { createMockEnv } from './mock-env'
 
 import {
   assertSafeExternalUrl,
   discoverAndStoreIcon,
-  discoverManifestCandidates,
   fetchSafeExternal,
   storeManagedIcon,
 } from '../src/services/service-icons'
@@ -44,6 +46,92 @@ afterEach(() => {
 })
 
 describe('service icon Worker boundary', () => {
+  it('continues after candidate network errors but stops on storage errors', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(new Response(pngBytes))
+    vi.stubGlobal('fetch', get)
+    const { bucket } = createR2Mock()
+    await expect(discoverAndStoreIcon(bucket, 'https://example.com')).resolves.toMatchObject({
+      mimeType: 'image/png',
+    })
+    get
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response(pngBytes))
+    bucket.head = async () => {
+      throw new TypeError('storage failure')
+    }
+    await expect(discoverAndStoreIcon(bucket, 'https://example.com')).rejects.toThrow(
+      'storage failure',
+    )
+    expect(get).toHaveBeenCalledTimes(5)
+  })
+
+  it('requires a session for fetch, upload and asset delivery', async () => {
+    const env = createMockEnv({ AUTH_MODE: 'builtin' })
+    for (const [path, method] of [
+      ['icons/fetch', 'POST'],
+      ['icons/upload', 'POST'],
+      ['icon-assets/example', 'GET'],
+    ] as const) {
+      expect((await app.request('/api/' + path, { method }, env)).status).toBe(401)
+    }
+  })
+
+  it('rejects secret fields and avoids persisting the source URL in R2 metadata', async () => {
+    const { bucket, put } = createR2Mock()
+    const env = createMockEnv({ ICONS: bucket })
+    const form = new FormData()
+    form.set('file', new File([pngBytes], 'icon.png'))
+    form.set('sourceUrl', 'https://example.com/icon?signature=private')
+    form.set('token', 'private')
+    const upload = () => app.request('/api/icons/upload', { method: 'POST', body: form }, env)
+    expect((await upload()).status).toBe(400)
+    form.delete('token')
+    const res = await upload()
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ candidate: { kind: 'managed' } })
+    expect(JSON.stringify(put.mock.calls)).not.toContain('private')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(pngBytes, { headers: { 'content-type': 'image/png' } })),
+    )
+    const fetched = await app.request(
+      '/api/icons/fetch',
+      { method: 'POST', body: JSON.stringify({ url: 'https://example.com/icon' }) },
+      env,
+    )
+    expect(await fetched.json()).toMatchObject({ candidate: { kind: 'managed' } })
+  })
+
+  it('rejects missing managed references on create and update before modifying D1', async () => {
+    const { bucket } = createR2Mock()
+    const env = createMockEnv({ ICONS: bucket })
+    const item = {
+      name: 'Test',
+      iconType: 'r2',
+      icon: 'icons/sha256/' + 'a'.repeat(64) + '.png',
+      endpoints: [{ label: 'Site', url: 'https://example.com', kind: 'public', isPrimary: true }],
+    }
+    const create = () =>
+      app.request('/api/items', { method: 'POST', body: JSON.stringify(item) }, env)
+    expect((await create()).status).toBe(400)
+    expect(env.__testStore.items).toHaveLength(0)
+    const { icon } = await storeManagedIcon(bucket, pngBytes, 'https://example.com/icon')
+    item.icon = icon
+    expect((await create()).status).toBe(201)
+    const saved = env.__testStore.items[0]!
+    const changed = { ...item, icon: icon.replace(/[a-f0-9]{64}/, 'b'.repeat(64)) }
+    const patched = await app.request(
+      '/api/items/' + saved.id,
+      { method: 'PATCH', body: JSON.stringify(changed) },
+      env,
+    )
+    expect(patched.status).toBe(400)
+    expect(env.__testStore.items[0]!.icon).toBe(icon)
+  })
   it('traces upstream failures without logging URLs, header parameters or response bodies', async () => {
     const trace = vi.fn()
     vi.stubGlobal(

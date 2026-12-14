@@ -112,20 +112,30 @@ async function browserFetch() {
   feedback.value = null
 
   try {
-    const discovered = await discoverIconInBrowser(selectedSourceUrl.value)
-
-    if (discovered.kind === 'blob') {
-      candidate.value = await uploadServiceIcon(discovered.blob, discovered.sourceUrl)
-    } else {
-      candidate.value = {
-        kind: 'external',
-        iconType: 'url',
-        icon: discovered.sourceUrl,
-        sourceUrl: discovered.sourceUrl,
-        ...(discovered.width ? { width: discovered.width } : {}),
-        ...(discovered.height ? { height: discovered.height } : {}),
+    let rejected: ApiError | undefined
+    for await (const discovered of discoverIconInBrowser(selectedSourceUrl.value)) {
+      if (discovered.kind === 'blob') {
+        try {
+          candidate.value = await uploadServiceIcon(discovered.blob, discovered.sourceUrl)
+        } catch (caught) {
+          if (!(caught instanceof ApiError && caught.status === 415)) throw caught
+          rejected = caught
+          continue
+        }
+      } else {
+        candidate.value = {
+          kind: 'external',
+          iconType: 'url',
+          icon: discovered.sourceUrl,
+          sourceUrl: discovered.sourceUrl,
+          ...(discovered.width ? { width: discovered.width } : {}),
+          ...(discovered.height ? { height: discovered.height } : {}),
+        }
       }
+      return
     }
+    if (rejected) throw rejected
+    error.value = '浏览器没有找到可用的网站图标，可能受到跨域或网络策略限制'
   } catch (caught) {
     error.value = iconDiscoveryError(caught, '浏览器没有找到可用的网站图标')
   } finally {

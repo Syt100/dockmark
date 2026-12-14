@@ -4,6 +4,12 @@ import { automaticIconLimits } from '@dockmark/shared'
 
 import { discoverIconInBrowser } from './serviceIconDiscovery'
 
+async function firstCandidate(url: string) {
+  const next = await discoverIconInBrowser(url).next()
+  if (next.done) return null
+  return next.value
+}
+
 class ProbeImage {
   onload: (() => void) | null = null
   onerror: (() => void) | null = null
@@ -34,7 +40,7 @@ describe('browser service icon discovery', () => {
       'fetch',
       vi.fn(async () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })),
     )
-    const result = await discoverIconInBrowser('https://example.test/icon.svg')
+    const result = await firstCandidate('https://example.test/icon.svg')
     expect(result).toMatchObject({ kind: 'blob', sourceUrl: 'https://example.test/icon.svg' })
   })
   it('can offer a declared icon as an external candidate when CORS blocks its bytes', async () => {
@@ -56,7 +62,7 @@ describe('browser service icon discovery', () => {
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('Image', ProbeImage as unknown as typeof Image)
 
-    await expect(discoverIconInBrowser('https://example.test/app')).resolves.toEqual({
+    await expect(firstCandidate('https://example.test/app')).resolves.toEqual({
       kind: 'external',
       sourceUrl: 'https://example.test/declared.png',
       width: 64,
@@ -97,9 +103,7 @@ describe('browser service icon discovery', () => {
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('Image', FailingImage as unknown as typeof Image)
 
-    await expect(discoverIconInBrowser('https://example.test/app')).rejects.toThrow(
-      '浏览器没有找到可用的网站图标',
-    )
+    await expect(firstCandidate('https://example.test/app')).resolves.toBeNull()
 
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
       'https://example.test/declared.png',

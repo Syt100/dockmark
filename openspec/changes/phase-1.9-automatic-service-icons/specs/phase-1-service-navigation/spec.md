@@ -20,6 +20,11 @@ Dockmark SHALL let an authenticated user explicitly discover a service icon from
 - **THEN** Dockmark SHALL preserve the icon currently present in the service form
 - **AND** it SHALL show an actionable failure state.
 
+#### Scenario: An individual candidate cannot be used
+- **WHEN** an individual download fails or the Worker rejects the image format
+- **THEN** discovery SHALL continue through remaining bounded candidates without changing modes
+- **AND** storage and authentication failures SHALL stop the operation.
+
 #### Scenario: Source site refuses the Worker request
 - **WHEN** the source endpoint returns HTTP 403 to the Worker and no fallback candidate succeeds
 - **THEN** Dockmark SHALL explain the refusal and suggest explicitly trying browser-side discovery
@@ -92,6 +97,11 @@ Dockmark SHALL persist readable discovered icon bytes as private, content-addres
 - **AND** it SHALL compute a SHA-256 content hash
 - **AND** it SHALL store the object under a content-addressed key such as `icons/sha256/<hash>.<extension>`
 - **AND** the service form SHALL reference the object using `iconType=r2` and the managed object key.
+
+#### Scenario: Managed storage and API boundaries
+- **WHEN** a client fetches or uploads an icon
+- **THEN** Dockmark SHALL reject unexpected input fields and embedded URL credentials, omit source URLs from object metadata and wrap the result in a named candidate field
+- **AND** creating or changing a managed reference SHALL require the object to exist before a service is written.
 
 #### Scenario: Same icon bytes are stored more than once
 - **WHEN** two discovery attempts produce identical accepted icon bytes

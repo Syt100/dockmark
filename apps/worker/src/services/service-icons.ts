@@ -1,6 +1,8 @@
 import {
   automaticIconLimits,
-  conventionalIconPaths,
+  conventionalCandidates,
+  discoverManifestCandidates,
+  largestDeclaredSize,
   isManagedIconMimeType,
   managedIconKey,
   rankIconCandidates,
@@ -221,19 +223,6 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   return new TextDecoder().decode(await readBoundedBytes(response, limit))
 }
 
-function largestDeclaredSize(value: string | undefined): number | undefined {
-  if (!value) return undefined
-
-  let largest = 0
-  for (const token of value.toLowerCase().split(/\s+/)) {
-    const match = /^(\d+)x(\d+)$/.exec(token)
-    if (!match) continue
-    largest = Math.max(largest, Number(match[1]), Number(match[2]))
-  }
-
-  return largest || undefined
-}
-
 export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
   const candidates: IconCandidate[] = []
   const manifestUrls: string[] = []
@@ -307,42 +296,6 @@ export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
     input.releaseLock()
   }
   return { candidates, manifestUrls, truncated: !done && !remaining }
-}
-
-export function discoverManifestCandidates(manifest: unknown, manifestUrl: URL): IconCandidate[] {
-  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) {
-    return []
-  }
-
-  const icons = (manifest as Record<string, unknown>).icons
-  if (!Array.isArray(icons)) return []
-
-  const candidates: IconCandidate[] = []
-  for (const icon of icons) {
-    if (typeof icon !== 'object' || icon === null || Array.isArray(icon)) continue
-    const record = icon as Record<string, unknown>
-    if (typeof record.src !== 'string' || !record.src.trim()) continue
-
-    try {
-      candidates.push({
-        url: new URL(record.src, manifestUrl).toString(),
-        source: 'manifest',
-        mimeType: typeof record.type === 'string' ? record.type : undefined,
-        size: largestDeclaredSize(typeof record.sizes === 'string' ? record.sizes : undefined),
-      })
-    } catch {
-      // Ignore malformed manifest candidates.
-    }
-  }
-
-  return candidates
-}
-
-function conventionalCandidates(pageUrl: URL): IconCandidate[] {
-  return conventionalIconPaths.map((path) => ({
-    url: new URL(path, pageUrl.origin).toString(),
-    source: 'conventional' as const,
-  }))
 }
 
 export function detectManagedIconMimeType(bytes: Uint8Array): ManagedIconMimeType | null {
@@ -430,7 +383,6 @@ export async function storeManagedIcon(
   if (!existing) {
     await bucket.put(key, bytes, {
       httpMetadata: { contentType: mimeType },
-      customMetadata: { sourceUrl },
     })
   }
 
@@ -450,6 +402,8 @@ async function tryStoreCandidate(
   candidate: IconCandidate,
   trace?: IconTrace,
 ): Promise<ManagedIconDiscoveryResult | null> {
+  let bytes: Uint8Array
+  let source: string
   try {
     const response = await fetchSafeExternal(
       candidate.url,
@@ -462,11 +416,23 @@ async function tryStoreCandidate(
     )
     if (!response.ok) return null
 
-    const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
-    return await storeManagedIcon(bucket, bytes, response.url || candidate.url)
+    bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
+    source = response.url || candidate.url
   } catch (error) {
     trace?.(failureLabel(error))
-    if (error instanceof IconDiscoveryError || error instanceof DOMException) {
+    if (
+      error instanceof TypeError ||
+      error instanceof DOMException ||
+      error instanceof IconDiscoveryError
+    )
+      return null
+    throw error
+  }
+  try {
+    return await storeManagedIcon(bucket, bytes, source)
+  } catch (error) {
+    trace?.(failureLabel(error))
+    if (error instanceof IconDiscoveryError) {
       return null
     }
     throw error

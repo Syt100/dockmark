@@ -111,6 +111,45 @@ describe('runtime-backed Worker integration', () => {
     await resetDb()
   })
 
+  it('serves uploaded images only through the authenticated immutable asset route', async () => {
+    const cookie = await setupSession()
+    const form = new FormData()
+    form.set('sourceUrl', 'https://example.org/asset.png?signature=example')
+    form.set(
+      'file',
+      new File(
+        [
+          Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+            ),
+            (c) => c.charCodeAt(0),
+          ),
+        ],
+        'asset.png',
+        { type: 'image/png' },
+      ),
+    )
+    const upload = await SELF.fetch('https://dockmark.test/api/icons/upload', {
+      method: 'POST',
+      headers: { cookie },
+      body: form,
+    })
+    expect(upload.status).toBe(201)
+    const { candidate } = await upload.json<{ candidate: { assetUrl: string; icon: string } }>()
+    expect((await env.ICONS.head(candidate.icon))?.customMetadata?.sourceUrl).toBeUndefined()
+    const url = 'https://dockmark.test' + candidate.assetUrl
+    expect((await SELF.fetch(url)).status).toBe(401)
+    const response = await SELF.fetch(url, { headers: { cookie } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(response.headers.get('cache-control')).toContain('private')
+    expect(response.headers.get('cache-control')).toContain('immutable')
+    expect(response.headers.get('etag')).toBeTruthy()
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0)
+  })
+
   it('applies D1 migrations and exercises built-in auth lifecycle', async () => {
     const setup = await SELF.fetch('https://dockmark.test/api/auth/setup')
     await expect(setup.json()).resolves.toMatchObject({

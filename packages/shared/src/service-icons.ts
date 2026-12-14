@@ -27,7 +27,13 @@ export const conventionalIconPaths = [
 ] as const
 
 export type ManagedIconMimeType = (typeof managedIconMimeTypes)[number]
-export type IconCandidateSource = 'html-icon' | 'apple-touch-icon' | 'manifest' | 'conventional'
+export const iconCandidateSources = [
+  'html-icon',
+  'apple-touch-icon',
+  'manifest',
+  'conventional',
+] as const
+export type IconCandidateSource = (typeof iconCandidateSources)[number]
 
 export type IconCandidate = {
   url: string
@@ -137,6 +143,8 @@ export function validateIconFetchRequest(input: unknown): ValidationResult<IconF
     return { ok: false, errors: ['body must be an object'] }
   }
 
+  if (Object.keys(input).some((key) => key !== 'url' && key !== 'direct'))
+    return { ok: false, errors: ['unexpected icon request fields'] }
   const url = (input as Record<string, unknown>).url
 
   if (typeof url !== 'string' || url.trim().length === 0) {
@@ -154,6 +162,8 @@ export function validateIconFetchRequest(input: unknown): ValidationResult<IconF
 
   try {
     const parsed = new URL(normalized)
+    if (parsed.username || parsed.password)
+      return { ok: false, errors: ['图标地址不能包含用户名或密码'] }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { ok: false, errors: ['url must use http or https'] }
     }
@@ -166,4 +176,55 @@ export function validateIconFetchRequest(input: unknown): ValidationResult<IconF
     return { ok: false, errors: ['direct must be a boolean'] }
   }
   return { ok: true, value: { url: normalized, ...(direct ? { direct } : {}) } }
+}
+
+export type IconDiscoveryResponse = { candidate: IconDiscoveryResult }
+
+export function largestDeclaredSize(value: string | undefined): number | undefined {
+  if (!value) return undefined
+
+  let largest = 0
+  for (const token of value.toLowerCase().split(/\s+/)) {
+    const match = /^(\d+)x(\d+)$/.exec(token)
+    if (!match) continue
+    largest = Math.max(largest, Number(match[1]), Number(match[2]))
+  }
+
+  return largest || undefined
+}
+
+export function discoverManifestCandidates(manifest: unknown, manifestUrl: URL): IconCandidate[] {
+  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) {
+    return []
+  }
+
+  const icons = (manifest as Record<string, unknown>).icons
+  if (!Array.isArray(icons)) return []
+
+  const candidates: IconCandidate[] = []
+  for (const icon of icons) {
+    if (typeof icon !== 'object' || icon === null || Array.isArray(icon)) continue
+    const record = icon as Record<string, unknown>
+    if (typeof record.src !== 'string' || !record.src.trim()) continue
+
+    try {
+      candidates.push({
+        url: new URL(record.src, manifestUrl).toString(),
+        source: 'manifest',
+        mimeType: typeof record.type === 'string' ? record.type : undefined,
+        size: largestDeclaredSize(typeof record.sizes === 'string' ? record.sizes : undefined),
+      })
+    } catch {
+      // Ignore malformed manifest candidates.
+    }
+  }
+
+  return candidates
+}
+
+export function conventionalCandidates(pageUrl: URL): IconCandidate[] {
+  return conventionalIconPaths.map((path) => ({
+    url: new URL(path, pageUrl.origin).toString(),
+    source: 'conventional' as const,
+  }))
 }

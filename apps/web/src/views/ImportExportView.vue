@@ -2,13 +2,18 @@
 import { computed, ref } from 'vue'
 
 import type {
-  DockmarkExportDocument,
+  DockmarkPortableExportDocument,
   DockmarkImportMode,
   ImportIssue,
   ImportPreviewResponse,
 } from '@dockmark/shared'
 
-import { exportDockmarkData, importDockmarkData, previewDockmarkImport } from '../api/client'
+import {
+  ApiError,
+  exportDockmarkData,
+  importDockmarkData,
+  previewDockmarkImport,
+} from '../api/client'
 import { toChineseError } from '../api/errors'
 import AppButton from '../components/AppButton.vue'
 import AppLinkButton from '../components/AppLinkButton.vue'
@@ -109,7 +114,7 @@ function resetPreview() {
   replaceAllConfirmation.value = ''
 }
 
-function downloadJson(payload: DockmarkExportDocument) {
+function downloadJson(payload: DockmarkPortableExportDocument) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json',
   })
@@ -131,7 +136,10 @@ async function exportData() {
     downloadJson(await exportDockmarkData())
     feedback.value = '导出文件已准备下载'
   } catch (caught) {
-    error.value = toChineseError(caught, '导出失败')
+    error.value =
+      caught instanceof ApiError && caught.code === 'validation_failed'
+        ? caught.message
+        : toChineseError(caught, '导出失败')
   } finally {
     isExporting.value = false
   }

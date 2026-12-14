@@ -15,9 +15,19 @@ import {
 } from '../db/items'
 import { createTagStatement, deleteTagStatement, getTag, updateTagStatement } from '../db/tags'
 import { navCacheVersionIncrementStatement } from '../lib/cache'
+import { apiError } from '../lib/errors'
 
 type Store = {
   DB: D1Database
+  ICONS?: R2Bucket
+}
+
+async function ensureIconExists(store: Store, input: ServiceItemInput) {
+  if (input.iconType !== 'r2') return
+  if (!store.ICONS) throw apiError(500, 'config_error', 'Managed icon storage is not configured')
+  if (!input.icon || !(await store.ICONS.head(input.icon))) {
+    throw apiError(400, 'validation_failed', '托管图标不存在，请重新获取图标')
+  }
 }
 
 export async function createCategoryWithNavInvalidation(store: Store, input: CategoryInput) {
@@ -118,6 +128,7 @@ export async function deleteTagWithNavInvalidation(store: Store, id: string): Pr
 }
 
 export async function createItemWithNavInvalidation(store: Store, input: ServiceItemInput) {
+  await ensureIconExists(store, input)
   const id = createId('item')
   await store.DB.batch([
     ...createItemStatements(store.DB, id, input),
@@ -143,6 +154,8 @@ export async function updateItemWithNavInvalidation(
     return null
   }
 
+  if (existing.iconType !== input.iconType || existing.icon !== input.icon)
+    await ensureIconExists(store, input)
   await store.DB.batch([
     ...updateItemStatements(store.DB, id, input),
     navCacheVersionIncrementStatement(store.DB),

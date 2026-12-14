@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { IconType } from '@dockmark/shared'
+import { parseManagedIconKey, type IconType } from '@dockmark/shared'
 
 const props = withDefaults(
   defineProps<{
@@ -48,7 +48,7 @@ const faviconUrl = computed(() => {
 })
 
 const managedIconUrl = computed(() => {
-  if (!/^icons\/sha256\/[a-f0-9]{64}\.(png|jpg|webp|gif|ico)$/.test(trimmedIcon.value)) {
+  if (!parseManagedIconKey(trimmedIcon.value)) {
     return null
   }
 

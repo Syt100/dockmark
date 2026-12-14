@@ -9,9 +9,10 @@ import type {
   Category,
   CategoryResponse,
   CategoryInput,
-  DockmarkExportDocument,
+  DockmarkPortableExportDocument,
   DockmarkImportMode,
   IconDiscoveryResult,
+  IconDiscoveryResponse,
   ImportPreviewResponse,
   ImportResultResponse,
   NavResponse,
@@ -227,10 +228,11 @@ export async function deleteItem(id: string): Promise<void> {
 }
 
 export async function fetchServiceIcon(url: string, direct = false): Promise<IconDiscoveryResult> {
-  return jsonRequest<IconDiscoveryResult>('/api/icons/fetch', {
+  const { candidate } = await jsonRequest<IconDiscoveryResponse>('/api/icons/fetch', {
     method: 'POST',
     body: { url, ...(direct ? { direct } : {}) },
   })
+  return candidate
 }
 
 export async function uploadServiceIcon(
@@ -250,11 +252,12 @@ export async function uploadServiceIcon(
     throw await readError(response)
   }
 
-  return response.json() as Promise<IconDiscoveryResult>
+  const { candidate }: IconDiscoveryResponse = await response.json()
+  return candidate
 }
 
-export async function exportDockmarkData(): Promise<DockmarkExportDocument> {
-  return request<DockmarkExportDocument>('/api/import-export/export')
+export async function exportDockmarkData(): Promise<DockmarkPortableExportDocument> {
+  return request<DockmarkPortableExportDocument>('/api/import-export/export')
 }
 
 export async function previewDockmarkImport(

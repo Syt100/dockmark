@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import {
   automaticIconLimits,
+  parseManagedIconKey,
   validateIconFetchRequest,
   type IconDiscoveryResult,
 } from '@dockmark/shared'
@@ -50,7 +51,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
         : undefined,
       input.direct,
     )
-    return c.json(result)
+    return c.json({ candidate: result })
   } catch (error) {
     return iconError(error)
   }
@@ -64,6 +65,13 @@ iconsRoute.post('/upload', requireAuth, async (c) => {
     throw apiError(400, 'validation_failed', '上传内容必须使用 multipart/form-data')
   }
 
+  if (
+    [...form.keys()].some((key) => key !== 'file' && key !== 'sourceUrl') ||
+    form.getAll('file').length !== 1 ||
+    form.getAll('sourceUrl').length !== 1
+  ) {
+    throw apiError(400, 'validation_failed', '只允许一个图标文件和一个来源地址')
+  }
   const file = form.get('file')
   const sourceUrl = form.get('sourceUrl')
 
@@ -71,23 +79,7 @@ iconsRoute.post('/upload', requireAuth, async (c) => {
     throw apiError(400, 'validation_failed', 'file is required')
   }
 
-  if (typeof sourceUrl !== 'string' || sourceUrl.trim().length === 0) {
-    throw apiError(400, 'validation_failed', 'sourceUrl is required')
-  }
-
-  if (sourceUrl.length > automaticIconLimits.maxSourceUrlLength) {
-    throw apiError(400, 'validation_failed', 'sourceUrl is too long')
-  }
-
-  try {
-    const parsed = new URL(sourceUrl)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('unsupported protocol')
-    }
-  } catch {
-    throw apiError(400, 'validation_failed', 'sourceUrl must be a valid HTTP(S) URL')
-  }
-
+  const source = requireValidation(validateIconFetchRequest({ url: sourceUrl }))
   if (file.size <= 0 || file.size > automaticIconLimits.maxIconBytes) {
     throw apiError(
       400,
@@ -106,10 +98,11 @@ iconsRoute.post('/upload', requireAuth, async (c) => {
     const result: IconDiscoveryResult = await storeManagedIcon(
       requireIconBucket(c.env.ICONS),
       bytes,
-      sourceUrl.trim(),
+      source.url,
     )
-    return c.json(result, 201)
+    return c.json({ candidate: result }, 201)
   } catch (error) {
+    if (error instanceof IconDiscoveryError) throw apiError(415, 'validation_failed', error.message)
     return iconError(error)
   }
 })
@@ -117,7 +110,7 @@ iconsRoute.post('/upload', requireAuth, async (c) => {
 iconAssetsRoute.get('/*', requireAuth, async (c) => {
   const key = c.req.path.slice('/api/icon-assets/'.length)
 
-  if (!/^icons\/sha256\/[a-f0-9]{64}\.(png|jpg|webp|gif|ico)$/.test(key)) {
+  if (!parseManagedIconKey(key)) {
     throw apiError(404, 'not_found', 'Icon asset not found')
   }
 

@@ -33,17 +33,58 @@ afterEach(() => {
 })
 
 describe('ServiceIconEditor', () => {
+  it.each([415, 500])(
+    'only continues past unsupported image formats (status %i)',
+    async (status) => {
+      vi.mocked(discoverIconInBrowser).mockImplementation(async function* () {
+        for (const ext of ['svg', 'png'])
+          yield {
+            kind: 'blob',
+            blob: new Blob(['image']),
+            sourceUrl: 'https://example.test/icon.' + ext,
+          }
+      })
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ error: { code: 'validation_failed', message: 'rejected' } }, { status }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            candidate: {
+              kind: 'managed',
+              iconType: 'r2',
+              icon: 'icons/sha256/' + 'a'.repeat(64) + '.png',
+              mimeType: 'image/png',
+              byteLength: 10,
+              sourceUrl: 'https://example.test/icon.png',
+            },
+          }),
+        )
+      vi.stubGlobal('fetch', fetchMock)
+      const wrapper = mount(ServiceIconEditor, {
+        props: { name: 'Demo', icon: 'A', iconType: 'emoji', endpoints },
+      })
+      await buttonByText(wrapper, '浏览器获取').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledTimes(status === 415 ? 2 : 1)
+      expect(wrapper.find('[data-icon-candidate]').exists()).toBe(status === 415)
+      expect(wrapper.emitted('update:icon')).toBeUndefined()
+    },
+  )
   it('hosts a pasted image URL only on request, without changing the service endpoint', async () => {
     const url = 'https://static.example.test/mark.svg'
     const icon = `icons/sha256/${'e'.repeat(64)}.png`
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({
-        kind: 'managed',
-        iconType: 'r2',
-        icon,
-        sourceUrl: url,
-        mimeType: 'image/png',
-        byteLength: 256,
+        candidate: {
+          kind: 'managed',
+          iconType: 'r2',
+          icon,
+          sourceUrl: url,
+          mimeType: 'image/png',
+          byteLength: 256,
+        },
       }),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -83,13 +124,15 @@ describe('ServiceIconEditor', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({
-          kind: 'managed',
-          iconType: 'r2',
-          icon: key,
-          assetUrl: `/api/icon-assets/${key}`,
-          sourceUrl: 'https://example.test/icon.png',
-          mimeType: 'image/png',
-          byteLength: 128,
+          candidate: {
+            kind: 'managed',
+            iconType: 'r2',
+            icon: key,
+            assetUrl: `/api/icon-assets/${key}`,
+            sourceUrl: 'https://example.test/icon.png',
+            mimeType: 'image/png',
+            byteLength: 128,
+          },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
@@ -153,11 +196,13 @@ describe('ServiceIconEditor', () => {
   })
 
   it('uses browser discovery without silently calling server discovery', async () => {
-    vi.mocked(discoverIconInBrowser).mockResolvedValue({
-      kind: 'external',
-      sourceUrl: 'https://example.test/favicon.ico',
-      width: 32,
-      height: 32,
+    vi.mocked(discoverIconInBrowser).mockImplementation(async function* () {
+      yield {
+        kind: 'external',
+        sourceUrl: 'https://example.test/favicon.ico',
+        width: 32,
+        height: 32,
+      }
     })
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)
@@ -200,21 +245,25 @@ describe('ServiceIconEditor', () => {
 
   it('uploads browser-readable icon bytes before previewing a managed candidate', async () => {
     const key = `icons/sha256/${'b'.repeat(64)}.png`
-    vi.mocked(discoverIconInBrowser).mockResolvedValue({
-      kind: 'blob',
-      blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }),
-      sourceUrl: 'https://example.test/icon.png',
+    vi.mocked(discoverIconInBrowser).mockImplementation(async function* () {
+      yield {
+        kind: 'blob',
+        blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }),
+        sourceUrl: 'https://example.test/icon.png',
+      }
     })
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({
-          kind: 'managed',
-          iconType: 'r2',
-          icon: key,
-          assetUrl: `/api/icon-assets/${key}`,
-          sourceUrl: 'https://example.test/icon.png',
-          mimeType: 'image/png',
-          byteLength: 4,
+          candidate: {
+            kind: 'managed',
+            iconType: 'r2',
+            icon: key,
+            assetUrl: `/api/icon-assets/${key}`,
+            sourceUrl: 'https://example.test/icon.png',
+            mimeType: 'image/png',
+            byteLength: 4,
+          },
         }),
         { status: 201, headers: { 'content-type': 'application/json' } },
       ),
