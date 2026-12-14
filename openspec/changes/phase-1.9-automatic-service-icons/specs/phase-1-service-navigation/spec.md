@@ -20,6 +20,11 @@ Dockmark SHALL let an authenticated user explicitly discover a service icon from
 - **THEN** Dockmark SHALL preserve the icon currently present in the service form
 - **AND** it SHALL show an actionable failure state.
 
+#### Scenario: Source site refuses the Worker request
+- **WHEN** the source endpoint returns HTTP 403 to the Worker and no fallback candidate succeeds
+- **THEN** Dockmark SHALL explain the refusal and suggest explicitly trying browser-side discovery
+- **AND** it SHALL NOT start a browser request automatically.
+
 ### Requirement: Icon discovery uses bounded deterministic candidates
 Dockmark SHALL discover site-declared icon metadata before conventional fallback paths and SHALL evaluate only a bounded set of candidates.
 

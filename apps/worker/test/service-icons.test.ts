@@ -72,10 +72,34 @@ describe('service icon Worker boundary', () => {
         'https://example.com/private?token=private',
         trace,
       ),
-    ).rejects.toThrow('没有找到可用的网站图标')
+    ).rejects.toThrow(/HTTP 403.*浏览器获取/)
     expect(trace).toHaveBeenCalledWith('page http=403 type=text/html')
     expect(trace).toHaveBeenCalledWith(expect.stringContaining('http=429 type=other'))
     expect(JSON.stringify(trace.mock.calls)).not.toMatch(/private|example\.com|token/)
+  })
+
+  it('still uses a valid conventional icon after a forbidden page response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 403 }))
+        .mockResolvedValueOnce(
+          new Response(pngBytes, { headers: { 'content-type': 'image/png' } }),
+        ),
+    )
+    const result = await discoverAndStoreIcon(createR2Mock().bucket, 'https://example.com/')
+    expect(result.mimeType).toBe('image/png')
+  })
+
+  it('does not report a refusal for missing icons', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 404 })),
+    )
+    await expect(
+      discoverAndStoreIcon(createR2Mock().bucket, 'https://example.com/'),
+    ).rejects.toThrow('没有找到可用的网站图标')
   })
 
   it.each([

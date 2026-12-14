@@ -46,20 +46,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
       requireIconBucket(c.env.ICONS),
       input.url,
       c.env.AUTH_MODE === 'development' && c.env.APP_VERSION?.startsWith('pr-')
-        ? (event) => {
-            console.info('icon-discovery', event)
-            if (
-              c.env.APP_VERSION?.startsWith('pr-33-') &&
-              [
-                'https://www.python.org/',
-                'https://www.python.org/static/favicon.ico',
-                'https://www.python.org/static/apple-touch-icon-144x144-precomposed.png',
-                'https://github.com/',
-              ].includes(input.url)
-            ) {
-              c.res.headers.append('X-Icon-Preview', event)
-            }
-          }
+        ? (event) => console.info('icon-discovery', event)
         : undefined,
     )
     return c.json(result)

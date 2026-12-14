@@ -517,5 +517,8 @@ export async function discoverAndStoreIcon(
     if (result) return result
   }
 
+  if (response.status === 403) {
+    throw new IconDiscoveryError('目标网站拒绝了服务端请求（HTTP 403），请尝试“浏览器获取”')
+  }
   throw new IconDiscoveryError('没有找到可用的网站图标')
 }
