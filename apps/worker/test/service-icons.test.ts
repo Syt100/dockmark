@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   assertSafeExternalUrl,
+  discoverAndStoreIcon,
   discoverHtmlCandidates,
   discoverManifestCandidates,
   fetchSafeExternal,
@@ -44,6 +45,39 @@ afterEach(() => {
 })
 
 describe('service icon Worker boundary', () => {
+  it('traces upstream failures without logging URLs, header parameters or response bodies', async () => {
+    const trace = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response('private body', {
+            status: 403,
+            headers: { 'content-type': 'text/html; charset=private' },
+          }),
+        )
+        .mockImplementation(() =>
+          Promise.resolve(
+            new Response(null, {
+              status: 429,
+              headers: { 'content-type': 'private/type' },
+            }),
+          ),
+        ),
+    )
+    await expect(
+      discoverAndStoreIcon(
+        createR2Mock().bucket,
+        'https://example.com/private?token=private',
+        trace,
+      ),
+    ).rejects.toThrow('没有找到可用的网站图标')
+    expect(trace).toHaveBeenCalledWith('page http=403 type=text/html')
+    expect(trace).toHaveBeenCalledWith(expect.stringContaining('http=429 type=other'))
+    expect(JSON.stringify(trace.mock.calls)).not.toMatch(/private|example\.com|token/)
+  })
+
   it.each([
     'http://127.0.0.1:8080',
     'http://10.0.0.4',

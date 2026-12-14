@@ -18,6 +18,29 @@ export class IconDiscoveryError extends Error {
 
 const redirectStatuses = new Set([301, 302, 303, 307, 308])
 
+type IconTrace = (event: string) => void
+const diagnosticTypes = new Set([
+  'text/html',
+  'text/plain',
+  'application/json',
+  'application/manifest+json',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'image/svg+xml',
+  'application/octet-stream',
+])
+
+// Only emit fixed labels and HTTP status codes. Upstream values can contain secrets.
+function failureLabel(error: unknown) {
+  if (error instanceof IconDiscoveryError) return 'validation'
+  if (error instanceof DOMException && error.name === 'TimeoutError') return 'timeout'
+  return 'request-error'
+}
+
 export function assertSafeExternalUrl(value: string): URL {
   let url: URL
 
@@ -115,6 +138,7 @@ function isNonPublicIpv6(hostname: string): boolean {
 export async function fetchSafeExternal(
   input: string | URL,
   init: RequestInit = {},
+  trace?: IconTrace,
 ): Promise<Response> {
   let current = assertSafeExternalUrl(String(input))
 
@@ -131,6 +155,10 @@ export async function fetchSafeExternal(
       signal: AbortSignal.timeout(automaticIconLimits.timeoutMs),
     })
 
+    if (trace) {
+      const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+      trace(`http=${response.status} type=${mime && diagnosticTypes.has(mime) ? mime : 'other'}`)
+    }
     if (!redirectStatuses.has(response.status)) {
       return response
     }
@@ -393,18 +421,24 @@ export async function storeManagedIcon(
 async function tryStoreCandidate(
   bucket: R2Bucket,
   candidate: IconCandidate,
+  trace?: IconTrace,
 ): Promise<ManagedIconDiscoveryResult | null> {
   try {
-    const response = await fetchSafeExternal(candidate.url, {
-      headers: {
-        accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
+    const response = await fetchSafeExternal(
+      candidate.url,
+      {
+        headers: {
+          accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
+        },
       },
-    })
+      trace,
+    )
     if (!response.ok) return null
 
     const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
     return await storeManagedIcon(bucket, bytes, response.url || candidate.url)
   } catch (error) {
+    trace?.(failureLabel(error))
     if (error instanceof IconDiscoveryError || error instanceof DOMException) {
       return null
     }
@@ -415,11 +449,17 @@ async function tryStoreCandidate(
 export async function discoverAndStoreIcon(
   bucket: R2Bucket,
   sourceUrl: string,
+  trace?: IconTrace,
 ): Promise<ManagedIconDiscoveryResult> {
+  const stage = (name: string) => trace && ((event: string) => trace(`${name} ${event}`))
   const pageUrl = assertSafeExternalUrl(sourceUrl)
-  const response = await fetchSafeExternal(pageUrl, {
-    headers: { accept: 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5' },
-  })
+  const response = await fetchSafeExternal(
+    pageUrl,
+    {
+      headers: { accept: 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5' },
+    },
+    stage('page'),
+  )
 
   if (response.ok) {
     const contentType =
@@ -441,9 +481,13 @@ export async function discoverAndStoreIcon(
 
       for (const manifestUrl of discovered.manifestUrls) {
         try {
-          const manifestResponse = await fetchSafeExternal(manifestUrl, {
-            headers: { accept: 'application/manifest+json,application/json,*/*;q=0.5' },
-          })
+          const manifestResponse = await fetchSafeExternal(
+            manifestUrl,
+            {
+              headers: { accept: 'application/manifest+json,application/json,*/*;q=0.5' },
+            },
+            stage('manifest'),
+          )
           if (!manifestResponse.ok) continue
           const manifestText = await readBoundedText(
             manifestResponse,
@@ -455,11 +499,13 @@ export async function discoverAndStoreIcon(
               new URL(manifestResponse.url || manifestUrl),
             ),
           )
-        } catch {
+        } catch (error) {
+          trace?.(`manifest ${failureLabel(error)}`)
           // Manifest discovery is optional; conventional candidates still apply.
         }
       }
     } catch (error) {
+      trace?.(`page ${failureLabel(error)}`)
       if (!(error instanceof IconDiscoveryError)) throw error
     }
   }
@@ -467,7 +513,7 @@ export async function discoverAndStoreIcon(
   candidates.push(...conventionalCandidates(effectivePageUrl))
 
   for (const candidate of rankIconCandidates(candidates)) {
-    const result = await tryStoreCandidate(bucket, candidate)
+    const result = await tryStoreCandidate(bucket, candidate, stage(candidate.source))
     if (result) return result
   }
 

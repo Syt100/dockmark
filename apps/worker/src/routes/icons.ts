@@ -45,6 +45,9 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
     const result: IconDiscoveryResult = await discoverAndStoreIcon(
       requireIconBucket(c.env.ICONS),
       input.url,
+      c.env.AUTH_MODE === 'development' && c.env.APP_VERSION?.startsWith('pr-')
+        ? (event) => console.info('icon-discovery', event)
+        : undefined,
     )
     return c.json(result)
   } catch (error) {
