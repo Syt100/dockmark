@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
 
+import AppIcon from './AppIcon.vue'
 import AppIconButton from './AppIconButton.vue'
 
 const props = defineProps<{
@@ -148,13 +149,17 @@ onBeforeUnmount(() => {
 <template>
   <div>
     <div class="md:hidden">
-      <div class="mb-4 flex items-center justify-between gap-3">
+      <div class="mb-5 flex items-center justify-between gap-3">
         <RouterLink
-          class="text-sm font-medium text-[var(--dm-text-muted)] hover:text-[var(--dm-text)]"
+          class="inline-flex min-h-9 items-center gap-1 rounded-[var(--dm-radius-control)] px-2 text-sm font-medium text-[var(--dm-text-muted)] transition hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)]"
           :to="backTo"
-          >返回</RouterLink
         >
-        <h1 class="text-lg font-semibold text-[var(--dm-text)]">{{ title }}</h1>
+          <AppIcon class="h-4 w-4" name="arrow-left" />
+          返回
+        </RouterLink>
+        <h1 class="truncate text-lg font-semibold tracking-tight text-[var(--dm-text)]">
+          {{ title }}
+        </h1>
         <span class="w-8" aria-hidden="true"></span>
       </div>
       <slot :close="close" />
@@ -164,7 +169,7 @@ onBeforeUnmount(() => {
       <Transition appear name="dm-fade">
         <button
           v-if="isVisible"
-          class="fixed inset-0 z-30 cursor-default bg-[var(--dm-overlay)]"
+          class="fixed inset-0 z-30 cursor-default bg-[var(--dm-overlay)] backdrop-blur-[2px]"
           type="button"
           aria-label="关闭编辑器"
           @click="close()"
@@ -175,30 +180,23 @@ onBeforeUnmount(() => {
           <section
             v-if="isVisible"
             ref="dialog"
-            class="pointer-events-auto max-h-[calc(100dvh-4rem)] w-[min(760px,calc(100vw-3rem))] overflow-auto rounded-[var(--dm-radius-surface)] bg-[var(--dm-surface-elevated)] shadow-[var(--dm-shadow-elevated)]"
+            class="pointer-events-auto max-h-[calc(100dvh-4rem)] w-[min(780px,calc(100vw-3rem))] overflow-auto rounded-[calc(var(--dm-radius-surface)+2px)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] shadow-[var(--dm-shadow-elevated)]"
             role="dialog"
             aria-modal="true"
             :aria-label="title"
             tabindex="-1"
           >
             <div
-              class="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] px-5 py-4"
+              class="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] px-6 py-4"
             >
-              <h1 class="text-lg font-semibold text-[var(--dm-text)]">{{ title }}</h1>
+              <h1 class="truncate text-lg font-semibold tracking-tight text-[var(--dm-text)]">
+                {{ title }}
+              </h1>
               <AppIconButton label="关闭" type="button" @click="close()">
-                <svg
-                  aria-hidden="true"
-                  class="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
-                </svg>
+                <AppIcon class="h-5 w-5" name="close" />
               </AppIconButton>
             </div>
-            <div class="p-5">
+            <div class="p-6">
               <slot :close="close" />
             </div>
           </section>

@@ -20,17 +20,17 @@ const props = withDefaults(
 const hasImageError = ref(false)
 
 const rootClasses = computed(() => [
-  'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--dm-radius-control)] bg-[var(--dm-surface-muted)] font-semibold text-[var(--dm-text-muted)] ring-1 ring-inset ring-[var(--dm-border)]',
+  'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[0.9rem] bg-[var(--dm-surface-muted)] font-semibold text-[var(--dm-text-muted)] ring-1 ring-inset ring-[var(--dm-border)]',
   props.size === 'sm'
-    ? 'h-8 w-8 text-xs'
+    ? 'h-9 w-9 text-sm'
     : props.size === 'lg'
-      ? 'h-12 w-12 text-lg'
-      : 'h-9 w-9 text-base',
+      ? 'h-14 w-14 text-xl'
+      : 'h-12 w-12 text-lg',
 ])
 
 const imageClasses = computed(() => [
   'h-full w-full object-contain',
-  props.size === 'sm' ? 'p-1' : 'p-1.5',
+  props.size === 'sm' ? 'p-1' : props.size === 'lg' ? 'p-2' : 'p-1.5',
 ])
 
 const trimmedIcon = computed(() => props.icon?.trim() ?? '')

@@ -16,6 +16,7 @@ import {
 } from '../api/client'
 import { toChineseError } from '../api/errors'
 import AppButton from '../components/AppButton.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppLinkButton from '../components/AppLinkButton.vue'
 import AppSelect from '../components/AppSelect.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
@@ -232,7 +233,10 @@ async function executeImport() {
             个标签、{{ resultDetails.importable.items.length }} 个服务。
           </p>
         </div>
-        <AppLinkButton to="/services" tone="primary">查看服务</AppLinkButton>
+        <AppLinkButton to="/services" tone="primary">
+          查看服务
+          <AppIcon class="ml-1 h-3.5 w-3.5" name="arrow-up-right" />
+        </AppLinkButton>
       </div>
       <div v-if="resultDetails.importable.items.length > 0" class="mt-4">
         <h3 class="text-sm font-medium text-[var(--dm-text)]">已导入服务</h3>
@@ -257,6 +261,7 @@ async function executeImport() {
           </p>
         </div>
         <AppButton type="button" tone="primary" :disabled="isExporting" @click="exportData">
+          <AppIcon class="mr-1.5 h-4 w-4" name="download" />
           {{ isExporting ? '导出中...' : '下载备份' }}
         </AppButton>
       </div>
@@ -298,6 +303,7 @@ async function executeImport() {
             :disabled="document === null || isPreviewing"
             @click="previewImport"
           >
+            <AppIcon class="mr-1.5 h-4 w-4" name="search" />
             {{ isPreviewing ? '预检中...' : '预检' }}
           </AppButton>
         </div>
@@ -456,6 +462,7 @@ async function executeImport() {
             跳过冲突并导入
           </AppButton>
           <AppButton type="button" tone="primary" :disabled="!canImport" @click="executeImport">
+            <AppIcon class="mr-1.5 h-4 w-4" name="upload" />
             {{ isImporting ? '导入中...' : '确认导入' }}
           </AppButton>
         </div>

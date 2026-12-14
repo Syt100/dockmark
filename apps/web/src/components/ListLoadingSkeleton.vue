@@ -64,7 +64,7 @@ withDefaults(
     </div>
 
     <template v-else>
-      <div class="dm-list-shell hidden lg:block" data-loading-layout="list" aria-hidden="true">
+      <div class="dm-list-shell hidden xl:block" data-loading-layout="list" aria-hidden="true">
         <div class="dm-list-head flex h-10 items-center px-4">
           <span class="dm-skeleton h-3 w-28"></span>
         </div>
@@ -84,7 +84,7 @@ withDefaults(
         </div>
       </div>
 
-      <div class="grid gap-2 lg:hidden" data-loading-layout="list" aria-hidden="true">
+      <div class="grid gap-2 xl:hidden" data-loading-layout="list" aria-hidden="true">
         <div v-for="index in rows" :key="index" class="dm-mobile-card grid gap-3">
           <div class="flex items-center gap-3">
             <span class="dm-skeleton h-9 w-9 shrink-0"></span>

@@ -12,7 +12,7 @@ withDefaults(
 <template>
   <span
     :class="[
-      'inline-flex items-center rounded-[var(--dm-radius-chip)] px-2 py-1 text-xs font-medium',
+      'inline-flex items-center rounded-[var(--dm-radius-chip)] px-2.5 py-1 text-xs font-medium',
       tone === 'neutral' && 'bg-[var(--dm-surface-muted)] text-[var(--dm-text-muted)]',
       tone === 'primary' && 'bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]',
       tone === 'success' && 'bg-[var(--dm-success-soft)] text-[var(--dm-success-text)]',

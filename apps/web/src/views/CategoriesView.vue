@@ -6,6 +6,7 @@ import type { Category } from '@dockmark/shared'
 
 import { deleteCategory, fetchCategories } from '../api/client'
 import AppBadge from '../components/AppBadge.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppLinkButton from '../components/AppLinkButton.vue'
 import ConfirmAction from '../components/ConfirmAction.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
@@ -74,7 +75,10 @@ watch(
       <PageHeader title="分类" description="用分类组织首页服务入口，排序值越小越靠前。">
         <template #actions>
           <RefreshIndicator :active="isRefreshing" />
-          <AppLinkButton to="/categories/new" tone="primary">新建分类</AppLinkButton>
+          <AppLinkButton to="/categories/new" tone="primary">
+            <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
+            新建分类
+          </AppLinkButton>
         </template>
       </PageHeader>
 
@@ -92,22 +96,44 @@ watch(
 
       <ListLoadingSkeleton v-if="isLoading" label="正在加载分类..." />
 
-      <section v-else-if="categories.length === 0" class="dm-surface p-8 text-center">
-        <p class="text-base font-medium text-[var(--dm-text)]">还没有分类</p>
-        <p class="mt-1 text-sm text-[var(--dm-text-muted)]">
+      <section
+        v-else-if="categories.length === 0"
+        class="dm-surface flex flex-col items-center px-6 py-14 text-center"
+      >
+        <span
+          class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]"
+        >
+          <AppIcon class="h-6 w-6" name="categories" />
+        </span>
+        <p class="mt-4 text-base font-semibold text-[var(--dm-text)]">还没有分类</p>
+        <p class="mt-1 max-w-sm text-sm leading-6 text-[var(--dm-text-muted)]">
           创建分类后，服务可以按区域、用途或系统分组。
         </p>
+        <AppLinkButton class="mt-5" to="/categories/new" tone="primary">
+          <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
+          新建分类
+        </AppLinkButton>
       </section>
 
-      <section v-else-if="filteredCategories.length === 0" class="dm-surface p-8 text-center">
-        <p class="text-base font-medium text-[var(--dm-text)]">没有符合搜索条件的分类</p>
-        <p class="mt-1 text-sm text-[var(--dm-text-muted)]">清空搜索或换一个关键词试试。</p>
+      <section
+        v-else-if="filteredCategories.length === 0"
+        class="dm-surface flex flex-col items-center px-6 py-14 text-center"
+      >
+        <span
+          class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]"
+        >
+          <AppIcon class="h-6 w-6" name="search" />
+        </span>
+        <p class="mt-4 text-base font-semibold text-[var(--dm-text)]">没有符合搜索条件的分类</p>
+        <p class="mt-1 max-w-sm text-sm leading-6 text-[var(--dm-text-muted)]">
+          清空搜索或换一个关键词试试。
+        </p>
       </section>
 
       <section v-else>
         <div class="dm-list-shell hidden md:block">
           <div
-            class="dm-list-head grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_10rem] px-4 py-3 text-xs font-medium"
+            class="dm-list-head grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_10rem] px-4 py-3.5 text-[0.6875rem] font-medium uppercase tracking-wider"
           >
             <span>分类</span>
             <span>Slug</span>
@@ -118,16 +144,18 @@ watch(
             <article
               v-for="category in filteredCategories"
               :key="category.id"
-              class="dm-list-row grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_10rem] items-center px-4 py-3"
+              class="dm-list-row grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_10rem] items-center px-4 py-3.5"
             >
               <div class="flex min-w-0 items-center gap-3">
                 <span
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--dm-radius-control)] bg-[var(--dm-surface-muted)] text-base font-semibold text-[var(--dm-text-muted)]"
+                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-[var(--dm-primary-soft)] text-lg font-semibold leading-none text-[var(--dm-primary)] ring-1 ring-inset ring-[var(--dm-border)]"
                 >
                   {{ category.icon || '•' }}
                 </span>
                 <div class="min-w-0">
-                  <p class="truncate font-semibold text-[var(--dm-text)]">{{ category.name }}</p>
+                  <p class="truncate font-semibold tracking-tight text-[var(--dm-text)]">
+                    {{ category.name }}
+                  </p>
                   <p
                     v-if="category.color"
                     class="mt-1 truncate text-xs text-[var(--dm-text-subtle)]"
@@ -139,9 +167,10 @@ watch(
               <p class="truncate text-sm text-[var(--dm-text-muted)]">{{ category.slug }}</p>
               <p class="text-sm text-[var(--dm-text-muted)]">{{ category.sortOrder }}</p>
               <div class="flex items-center justify-end gap-1">
-                <AppLinkButton :to="`/categories/${category.id}/edit`" tone="ghost"
-                  >编辑</AppLinkButton
-                >
+                <AppLinkButton :to="`/categories/${category.id}/edit`" tone="ghost">
+                  <AppIcon class="mr-1 h-3.5 w-3.5" name="edit" />
+                  编辑
+                </AppLinkButton>
                 <ConfirmAction
                   :message="`确认删除分类“${category.name}”？服务会变为未分类。`"
                   @confirm="remove(category.id)"
@@ -151,26 +180,32 @@ watch(
           </TransitionGroup>
         </div>
 
-        <TransitionGroup name="dm-list" tag="div" class="grid gap-2 md:hidden">
+        <TransitionGroup name="dm-list" tag="div" class="grid gap-3 md:hidden">
           <article v-for="category in filteredCategories" :key="category.id" class="dm-mobile-card">
-            <div class="flex items-start justify-between gap-4">
+            <div class="flex min-w-0 items-start gap-3">
+              <span
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.9rem] bg-[var(--dm-primary-soft)] text-xl leading-none text-[var(--dm-primary)] ring-1 ring-inset ring-[var(--dm-border)]"
+              >
+                {{ category.icon || '•' }}
+              </span>
               <div class="min-w-0">
-                <p class="text-base font-semibold text-[var(--dm-text)]">
-                  {{ category.icon || '•' }} {{ category.name }}
+                <p class="truncate text-base font-semibold tracking-tight text-[var(--dm-text)]">
+                  {{ category.name }}
                 </p>
                 <p class="mt-1 break-all text-sm text-[var(--dm-text-muted)]">
                   {{ category.slug }}
                 </p>
-                <div class="mt-3 flex flex-wrap gap-2">
+                <div class="mt-3 flex flex-wrap gap-1.5">
                   <AppBadge>排序 {{ category.sortOrder }}</AppBadge>
                   <AppBadge v-if="category.color">{{ category.color }}</AppBadge>
                 </div>
               </div>
             </div>
-            <div class="mt-4 flex flex-wrap gap-2">
-              <AppLinkButton :to="`/categories/${category.id}/edit`" tone="ghost"
-                >编辑</AppLinkButton
-              >
+            <div class="mt-4 flex flex-wrap gap-2 border-t border-[var(--dm-border)] pt-3">
+              <AppLinkButton :to="`/categories/${category.id}/edit`" tone="ghost">
+                <AppIcon class="mr-1 h-4 w-4" name="edit" />
+                编辑
+              </AppLinkButton>
               <ConfirmAction
                 :message="`确认删除分类“${category.name}”？服务会变为未分类。`"
                 @confirm="remove(category.id)"

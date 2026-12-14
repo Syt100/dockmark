@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import AppButton from './AppButton.vue'
+import AppIcon from './AppIcon.vue'
 
 withDefaults(
   defineProps<{
@@ -99,12 +100,19 @@ onBeforeUnmount(unlockBodyScroll)
       <Transition name="dm-panel">
         <section
           v-if="isConfirming"
-          class="pointer-events-auto relative grid w-[min(22rem,calc(100vw-2rem))] gap-4 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] p-4 text-left shadow-[var(--dm-shadow-elevated)]"
+          class="pointer-events-auto relative grid w-[min(24rem,calc(100vw-2rem))] gap-4 rounded-[calc(var(--dm-radius-surface)+2px)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] p-5 text-left shadow-[var(--dm-shadow-elevated)]"
           role="dialog"
           aria-modal="true"
           aria-label="确认删除"
         >
-          <p class="text-sm leading-6 text-[var(--dm-text)]">{{ message }}</p>
+          <div class="flex items-start gap-3">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dm-danger-soft)] text-[var(--dm-danger)]"
+            >
+              <AppIcon class="h-5 w-5" name="alert" />
+            </span>
+            <p class="min-w-0 flex-1 pt-2 text-sm leading-6 text-[var(--dm-text)]">{{ message }}</p>
+          </div>
           <div class="flex justify-end gap-2">
             <AppButton type="button" tone="ghost" :disabled="disabled" @click="closeConfirm">{{
               cancelLabel

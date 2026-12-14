@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue'
+
 defineOptions({
   inheritAttrs: false,
 })
@@ -20,14 +22,20 @@ function updateValue(event: Event) {
 </script>
 
 <template>
-  <input
-    v-bind="$attrs"
-    :aria-label="label"
-    class="dm-control w-full"
-    type="search"
-    :name="name"
-    :placeholder="placeholder"
-    :value="modelValue"
-    @input="updateValue"
-  />
+  <div class="relative">
+    <AppIcon
+      class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dm-text-subtle)]"
+      name="search"
+    />
+    <input
+      v-bind="$attrs"
+      :aria-label="label"
+      class="dm-control w-full pl-10"
+      type="search"
+      :name="name"
+      :placeholder="placeholder"
+      :value="modelValue"
+      @input="updateValue"
+    />
+  </div>
 </template>

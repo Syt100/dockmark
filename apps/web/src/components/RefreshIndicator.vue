@@ -16,7 +16,7 @@ withDefaults(
     :class="
       active
         ? 'inline-flex min-w-[5rem] opacity-100'
-        : 'hidden opacity-0 sm:inline-flex sm:min-w-[5rem]'
+        : 'hidden opacity-0 xl:inline-flex xl:min-w-[5rem]'
     "
     :aria-hidden="!active"
     aria-live="polite"

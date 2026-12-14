@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { authMessage, authSetupStatus, signIn } from '../auth/state'
 import AppButton from '../components/AppButton.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppInput from '../components/AppInput.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
 
@@ -39,17 +40,27 @@ async function submit() {
 
 <template>
   <main class="mx-auto grid min-h-[70vh] max-w-md content-center">
-    <section class="dm-surface grid gap-5 p-[var(--dm-panel-padding)]">
-      <div>
-        <p class="text-sm font-medium text-[var(--dm-primary)]">Dockmark</p>
-        <h1 class="mt-1 text-2xl font-semibold text-[var(--dm-text)]">登录</h1>
+    <section class="dm-surface dm-card grid gap-6 p-6 sm:p-8">
+      <div class="grid gap-4">
+        <span
+          class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--dm-primary-soft)] text-[var(--dm-primary)] ring-1 ring-inset ring-[var(--dm-border)]"
+        >
+          <AppIcon class="h-5 w-5" name="lock" />
+        </span>
+        <div>
+          <p class="text-sm font-medium text-[var(--dm-primary)]">Dockmark</p>
+          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-[var(--dm-text)]">登录</h1>
+          <p class="mt-2 text-sm leading-6 text-[var(--dm-text-muted)]">
+            登录后管理并打开你的自部署服务入口。
+          </p>
+        </div>
       </div>
 
       <FeedbackMessage tone="error" :message="configurationMessage" />
       <FeedbackMessage tone="error" :message="error" />
 
       <form class="grid gap-[var(--dm-form-gap)]" @submit.prevent="submit">
-        <label class="grid gap-2">
+        <label class="grid gap-1.5">
           <span class="dm-label">邮箱</span>
           <AppInput
             v-model="email"
@@ -61,7 +72,7 @@ async function submit() {
           />
         </label>
 
-        <label class="grid gap-2">
+        <label class="grid gap-1.5">
           <span class="dm-label">密码</span>
           <AppInput
             v-model="password"
@@ -75,7 +86,7 @@ async function submit() {
 
         <AppButton
           :disabled="loading || Boolean(configurationMessage)"
-          class="w-full"
+          class="mt-1 w-full"
           tone="primary"
           type="submit"
         >

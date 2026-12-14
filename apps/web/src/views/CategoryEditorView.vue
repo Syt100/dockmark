@@ -5,6 +5,7 @@ import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { createCategory, fetchCategory, updateCategory } from '../api/client'
 import { toChineseError } from '../api/errors'
 import AppButton from '../components/AppButton.vue'
+import AppIcon from '../components/AppIcon.vue'
 import EditorLoadingState from '../components/EditorLoadingState.vue'
 import AppInput from '../components/AppInput.vue'
 import FeedbackMessage from '../components/FeedbackMessage.vue'
@@ -111,6 +112,7 @@ onMounted(load)
         >
           <AppButton type="button" @click="close()">取消</AppButton>
           <AppButton tone="primary" type="submit" :disabled="isSaving">
+            <AppIcon class="mr-1.5 h-4 w-4" name="check" />
             {{ isSaving ? '保存中...' : '保存分类' }}
           </AppButton>
         </div>

@@ -7,6 +7,7 @@ import type { Category, EndpointKind, IconType, ServiceItem, Tag } from '@dockma
 import { createItem, fetchCategories, fetchItem, fetchTags, updateItem } from '../api/client'
 import { toChineseError } from '../api/errors'
 import AppButton from '../components/AppButton.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppInput from '../components/AppInput.vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppTextarea from '../components/AppTextarea.vue'
@@ -224,7 +225,10 @@ onMounted(load)
           <div class="grid gap-3">
             <div class="flex items-center justify-between gap-3">
               <h2 class="dm-section-title">访问地址</h2>
-              <AppButton type="button" @click="addEndpoint">添加地址</AppButton>
+              <AppButton type="button" @click="addEndpoint">
+                <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
+                添加地址
+              </AppButton>
             </div>
             <div
               class="flex flex-wrap gap-1.5 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-1.5"
@@ -249,7 +253,7 @@ onMounted(load)
               class="grid gap-3 rounded-[var(--dm-radius-surface)] bg-[var(--dm-surface-muted)] p-3 md:grid-cols-[2.4rem_minmax(7rem,1fr)_minmax(12rem,2fr)_minmax(8rem,1fr)_auto] md:items-end"
             >
               <div
-                class="hidden h-10 items-center justify-center rounded-[var(--dm-radius-control)] bg-[var(--dm-surface)] text-sm font-medium text-[var(--dm-text-muted)] md:flex"
+                class="hidden h-[42px] items-center justify-center rounded-[var(--dm-radius-control)] bg-[var(--dm-surface)] text-sm font-semibold text-[var(--dm-text-muted)] ring-1 ring-inset ring-[var(--dm-border)] md:flex"
               >
                 {{ index + 1 }}
               </div>
@@ -274,6 +278,7 @@ onMounted(load)
                   class="flex min-h-10 items-center gap-2 whitespace-nowrap text-sm text-[var(--dm-text-muted)]"
                 >
                   <input
+                    class="h-4 w-4 accent-[var(--dm-primary)]"
                     :checked="endpoint.isPrimary"
                     type="radio"
                     name="primaryEndpoint"
@@ -319,7 +324,12 @@ onMounted(load)
                   : 'border-[var(--dm-border)] bg-[var(--dm-surface)] text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-muted)]',
               ]"
             >
-              <input v-model="selectedTagIds" :value="tag.id" type="checkbox" />
+              <input
+                v-model="selectedTagIds"
+                class="h-4 w-4 accent-[var(--dm-primary)]"
+                :value="tag.id"
+                type="checkbox"
+              />
               {{ tag.name }}
             </label>
             <p v-if="filteredTags.length === 0" class="text-sm text-[var(--dm-text-muted)]">
@@ -348,6 +358,7 @@ onMounted(load)
         >
           <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
           <AppButton class="w-full sm:w-auto" tone="primary" type="submit" :disabled="isSaving">
+            <AppIcon class="mr-1.5 h-4 w-4" name="check" />
             {{ isSaving ? '保存中...' : '保存服务' }}
           </AppButton>
         </div>
