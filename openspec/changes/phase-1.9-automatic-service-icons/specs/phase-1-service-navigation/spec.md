@@ -113,11 +113,11 @@ Dockmark SHALL persist readable discovered icon bytes as private, content-addres
 - **AND** only the PNG SHALL be hashed, stored, served and exported
 - **AND** invalid, active or excessive inputs SHALL be rejected without storing SVG bytes.
 
-#### Scenario: User asks to host a browser-discovered external icon
-- **WHEN** an external candidate is previewed
+#### Scenario: User asks to host an external icon
+- **WHEN** an external candidate is previewed or the user enters a public image URL
 - **THEN** the user MAY explicitly send its displayed public image URL to the Worker for direct download
 - **AND** the Worker SHALL reapply public target and redirect checks without discovering other URLs from that response
-- **AND** failure SHALL preserve the external candidate and current icon.
+- **AND** failure SHALL preserve the external candidate or entered URL and current icon.
 
 ### Requirement: Automatic icon discovery does not mutate service data until accepted
 Dockmark SHALL separate discovery/storage from updating the service record.

@@ -134,7 +134,7 @@ async function browserFetch() {
 }
 
 async function serverFetch(direct = false) {
-  const url = direct ? candidate.value?.sourceUrl : selectedSourceUrl.value
+  const url = direct ? (candidate.value?.sourceUrl ?? props.icon.trim()) : selectedSourceUrl.value
   if (!url) {
     error.value = '请先填写并选择一个服务地址'
     return
@@ -208,6 +208,18 @@ function acceptCandidate() {
         Dockmark 托管 · {{ icon.split('/').at(-1) }}
       </p>
       <p v-else class="text-xs text-[var(--dm-text-subtle)]">自动使用主地址 `/favicon.ico`</p>
+    </div>
+
+    <div
+      v-if="iconType === 'url' && icon.trim() && !candidate"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <AppButton type="button" :disabled="isFetching" @click="serverFetch(true)"
+        >托管图片 URL</AppButton
+      >
+      <span class="text-xs text-[var(--dm-text-subtle)]"
+        >将上方公开图片地址发送给服务端，下载后可预览并确认。</span
+      >
     </div>
 
     <div

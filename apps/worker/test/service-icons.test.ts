@@ -139,6 +139,17 @@ describe('service icon Worker boundary', () => {
   })
 
   it('downloads only the selected image in direct mode', async () => {
+    const denied = vi.fn(async () => new Response(null, { status: 412 }))
+    vi.stubGlobal('fetch', denied)
+    await expect(
+      discoverAndStoreIcon(
+        createR2Mock().bucket,
+        'https://example.com/favicon.ico',
+        undefined,
+        true,
+      ),
+    ).rejects.toThrow('HTTP 412')
+    expect(denied).toHaveBeenCalledTimes(1)
     const get = vi.fn(
       async () =>
         new Response('<link rel="icon" href="/other.png">', {

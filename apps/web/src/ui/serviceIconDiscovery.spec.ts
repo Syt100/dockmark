@@ -29,6 +29,14 @@ afterEach(() => {
 })
 
 describe('browser service icon discovery', () => {
+  it('passes a readable SVG to managed ingestion for rasterization', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })),
+    )
+    const result = await discoverIconInBrowser('https://example.test/icon.svg')
+    expect(result).toMatchObject({ kind: 'blob', sourceUrl: 'https://example.test/icon.svg' })
+  })
   it('can offer a declared icon as an external candidate when CORS blocks its bytes', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
       const url = String(input)

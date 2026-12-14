@@ -484,7 +484,11 @@ export async function discoverAndStoreIcon(
   const response = await fetchSafeExternal(
     pageUrl,
     {
-      headers: { accept: 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5' },
+      headers: {
+        accept: direct
+          ? 'image/svg+xml,image/png,image/webp,image/jpeg,image/gif,image/x-icon,*/*;q=0.5'
+          : 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5',
+      },
     },
     stage('page'),
   )
@@ -492,17 +496,14 @@ export async function discoverAndStoreIcon(
   if (response.ok) {
     const contentType =
       (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
-    if (contentType.startsWith('image/')) {
+    if (contentType.startsWith('image/') || direct) {
       const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
       return storeManagedIcon(bucket, bytes, response.url || pageUrl.toString())
     }
   }
 
   if (direct) {
-    if (!response.ok)
-      throw new IconDiscoveryError(`图片下载失败（HTTP ${response.status}），可保留外部图标`)
-    const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
-    return storeManagedIcon(bucket, bytes, response.url || pageUrl.toString())
+    throw new IconDiscoveryError(`图片下载失败（HTTP ${response.status}），可保留外部图标`)
   }
   let truncated = false
   const effectivePageUrl = assertSafeExternalUrl(response.url || pageUrl.toString())

@@ -1,7 +1,7 @@
 # Tasks
 
 - [x] Stream bounded HTML metadata and retain early declarations from large documents.
-- [x] Offer explicit direct hosting of external candidates without automatic mode switching.
+- [x] Offer explicit direct hosting of external candidates and pasted image URLs without automatic mode switching.
 - [x] Render bounded static SVG to PNG and verify that unsafe originals cannot enter managed storage.
 
 - [x] Add private R2 icon buckets/bindings for development or preview and production environments.

@@ -33,6 +33,35 @@ afterEach(() => {
 })
 
 describe('ServiceIconEditor', () => {
+  it('hosts a pasted image URL only on request, without changing the service endpoint', async () => {
+    const url = 'https://static.example.test/mark.svg'
+    const icon = `icons/sha256/${'e'.repeat(64)}.png`
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        kind: 'managed',
+        iconType: 'r2',
+        icon,
+        sourceUrl: url,
+        mimeType: 'image/png',
+        byteLength: 256,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Test', icon: url, iconType: 'url', endpoints },
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await buttonByText(wrapper, '托管图片 URL').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ url, direct: true })
+    expect(wrapper.emitted('update:icon')).toBeUndefined()
+    await buttonByText(wrapper, '使用此图标').trigger('click')
+    expect(wrapper.emitted('update:icon')?.at(-1)).toEqual([icon])
+    expect(wrapper.get('select[name="service-icon-source"]').element).toHaveProperty(
+      'value',
+      endpoints[0]?.url,
+    )
+  })
   it('defaults automatic discovery to the primary endpoint', () => {
     const wrapper = mount(ServiceIconEditor, {
       props: {
