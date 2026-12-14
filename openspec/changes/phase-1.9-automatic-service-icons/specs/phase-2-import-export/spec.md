@@ -30,6 +30,13 @@ Dockmark SHALL export and import service icons stored in private R2 without rely
 - **THEN** Dockmark SHALL return an actionable error
 - **AND** it SHALL NOT silently omit a referenced managed icon while claiming the export is portable.
 
+#### Scenario: Portable export and selective restore
+- **WHEN** exporting a v2 document
+- **THEN** record size and count limits SHALL match import preflight and the Worker SHALL enforce the asset budget while reading with bounded concurrency
+- **WHEN** conflicts are skipped
+- **THEN** only assets referenced by records in the final write plan SHALL be restored
+- **AND** unexpected infrastructure failures SHALL return a generic server error without exposing exception text.
+
 ### Requirement: Asset-aware exports remain secret-safe
 Managed icon portability SHALL NOT weaken the existing rule that Dockmark exports contain no authentication secrets.
 

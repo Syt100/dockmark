@@ -1,5 +1,9 @@
 import {
   automaticIconLimits,
+  managedExportLimits,
+  estimateJsonByteLength,
+  summarizeImportDocument,
+  validateImportLimits,
   dockmarkAssetExportSchemaVersion,
   issuesFromMessages,
   managedIconExtensionForMimeType,
@@ -18,6 +22,7 @@ import {
   importDocument,
   previewImport,
 } from './import-export'
+import { apiError } from '../lib/errors'
 import { detectManagedIconMimeType } from './service-icons'
 
 type PortableStore = {
@@ -64,40 +69,61 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 function requireBucket(bucket: R2Bucket | undefined): R2Bucket {
   if (!bucket) {
-    throw new Error('Managed icon storage is not configured')
+    throw apiError(500, 'config_error', 'Managed icon storage is not configured')
   }
 
   return bucket
 }
 
-async function exportManagedAsset(bucket: R2Bucket, key: string): Promise<ManagedExportIconAsset> {
+async function exportManagedAsset(
+  bucket: R2Bucket,
+  key: string,
+  budget: { remaining: number },
+): Promise<ManagedExportIconAsset> {
   const parsedKey = parseManagedIconKey(key)
   if (!parsedKey) {
-    throw new Error(`Managed icon key is invalid: ${key}`)
+    throw apiError(400, 'validation_failed', `Managed icon key is invalid: ${key}`)
   }
 
   const object = await bucket.get(key)
   if (!object) {
-    throw new Error(`Managed icon asset is missing: ${key}`)
+    throw apiError(400, 'validation_failed', `Managed icon asset is missing: ${key}`)
   }
 
   if (object.size <= 0 || object.size > automaticIconLimits.maxIconBytes) {
-    throw new Error(`Managed icon asset has an invalid size: ${key}`)
+    throw apiError(400, 'validation_failed', `Managed icon asset has an invalid size: ${key}`)
   }
 
+  budget.remaining -= object.size
+  if (budget.remaining < 0) {
+    await object.body?.cancel()
+    throw apiError(400, 'validation_failed', '托管图标总量超过 20 MiB，请减少图标后再导出')
+  }
   const bytes = new Uint8Array(await object.arrayBuffer())
   const mimeType = detectManagedIconMimeType(bytes)
   if (!mimeType) {
-    throw new Error(`Managed icon asset has an unsupported media type: ${key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset has an unsupported media type: ${key}`,
+    )
   }
 
   if (managedIconExtensionForMimeType(mimeType) !== parsedKey.extension) {
-    throw new Error(`Managed icon media type does not match its key: ${key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon media type does not match its key: ${key}`,
+    )
   }
 
   const hash = await sha256Hex(bytes)
   if (hash !== parsedKey.hash) {
-    throw new Error(`Managed icon asset hash does not match its key: ${key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset hash does not match its key: ${key}`,
+    )
   }
 
   return {
@@ -114,7 +140,11 @@ function requirePortableExportLimits(
 ): DockmarkPortableExportDocument {
   const validation = validatePortableDockmarkExportDocument(document)
   if (!validation.ok) {
-    throw new Error(`Export document is not portable: ${validation.errors.join('; ')}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Export document is not portable: ${validation.errors.join('; ')}`,
+    )
   }
 
   return document
@@ -125,6 +155,9 @@ export async function buildPortableExportDocument(
   appVersion = '0.1.0',
 ): Promise<DockmarkPortableExportDocument> {
   const records = await buildExportDocument(store.DB, appVersion)
+  if (records.items.some((item) => item.iconType === 'r2' && !item.icon)) {
+    throw apiError(400, 'validation_failed', '存在缺少托管图标的服务，请重新选择图标后导出')
+  }
   const managedKeys = [
     ...new Set(
       records.items
@@ -138,7 +171,24 @@ export async function buildPortableExportDocument(
   }
 
   const bucket = requireBucket(store.ICONS)
-  const assets = await Promise.all(managedKeys.map((key) => exportManagedAsset(bucket, key)))
+  const limits = validateImportLimits({
+    byteLength: estimateJsonByteLength(records),
+    summary: summarizeImportDocument(records),
+  })
+  if (limits.length || managedKeys.length > managedExportLimits.maxAssets) {
+    throw apiError(
+      400,
+      'validation_failed',
+      limits.join('; ') || '托管图标数量超过限制，请减少后再导出',
+    )
+  }
+  const assets: ManagedExportIconAsset[] = []
+  const budget = { remaining: managedExportLimits.maxTotalAssetBytes }
+  const concurrency = 4
+  for (let offset = 0; offset < managedKeys.length; offset += concurrency) {
+    const batch = managedKeys.slice(offset, offset + concurrency)
+    assets.push(...(await Promise.all(batch.map((key) => exportManagedAsset(bucket, key, budget)))))
+  }
 
   return requirePortableExportLimits({
     ...records,
@@ -203,26 +253,46 @@ async function verifyAsset(asset: ManagedExportIconAsset): Promise<VerifiedAsset
   const bytes = base64ToBytes(asset.dataBase64)
 
   if (bytes.byteLength !== asset.byteLength) {
-    throw new Error(`Managed icon asset byte length does not match: ${asset.key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset byte length does not match: ${asset.key}`,
+    )
   }
 
   const mimeType = detectManagedIconMimeType(bytes)
   if (mimeType !== asset.mimeType) {
-    throw new Error(`Managed icon asset media type does not match its bytes: ${asset.key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset media type does not match its bytes: ${asset.key}`,
+    )
   }
 
   const hash = await sha256Hex(bytes)
   if (hash !== asset.hash) {
-    throw new Error(`Managed icon asset SHA-256 does not match: ${asset.key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset SHA-256 does not match: ${asset.key}`,
+    )
   }
 
   const parsedKey = parseManagedIconKey(asset.key)
   if (!parsedKey || parsedKey.hash !== hash) {
-    throw new Error(`Managed icon asset key does not match its bytes: ${asset.key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset key does not match its bytes: ${asset.key}`,
+    )
   }
 
   if (managedIconExtensionForMimeType(asset.mimeType) !== parsedKey.extension) {
-    throw new Error(`Managed icon asset key extension does not match its media type: ${asset.key}`)
+    throw apiError(
+      400,
+      'validation_failed',
+      `Managed icon asset key extension does not match its media type: ${asset.key}`,
+    )
   }
 
   return { asset, bytes }
@@ -254,7 +324,11 @@ export async function importPortableDocument(
 ) {
   const validation = validatePortableDockmarkExportDocument(input)
   if (!validation.ok) {
-    throw new Error(validation.errors.join('; ') || 'Import document is invalid')
+    throw apiError(
+      400,
+      'validation_failed',
+      validation.errors.join('; ') || 'Import document is invalid',
+    )
   }
 
   const portabilityErrors = v1ManagedIconErrors(
@@ -262,14 +336,16 @@ export async function importPortableDocument(
     validation.value.document,
   )
   if (portabilityErrors.length > 0) {
-    throw new Error(portabilityErrors.join('; '))
+    throw apiError(400, 'validation_failed', portabilityErrors.join('; '))
   }
 
-  const preview = await previewImport(store.DB, mode, validation.value.document)
-  if (!preview.ok) {
-    throw new Error(preview.errors.join('; ') || 'Import document is invalid')
-  }
-
-  await restoreManagedAssets(store.ICONS, validation.value.assets)
-  return importDocument(store, mode, validation.value.document)
+  return importDocument(store, mode, validation.value.document, async (planned) => {
+    const required = new Set(
+      planned.items.filter((item) => item.iconType === 'r2').map((item) => item.icon),
+    )
+    await restoreManagedAssets(
+      store.ICONS,
+      validation.value.assets.filter((asset) => required.has(asset.key)),
+    )
+  })
 }

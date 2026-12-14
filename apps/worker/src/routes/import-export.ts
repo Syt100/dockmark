@@ -33,19 +33,10 @@ function readImportRequest(input: unknown) {
 }
 
 importExportRoute.get('/export', requireAuth, async (c) => {
-  try {
-    const document = await buildPortableExportDocument(c.env, c.env.APP_VERSION)
-
-    return c.json(document, 200, {
-      'content-disposition': `attachment; filename="dockmark-export-${document.generatedAt.slice(0, 10)}.json"`,
-    })
-  } catch (caught) {
-    throw apiError(
-      500,
-      'internal_error',
-      caught instanceof Error ? caught.message : 'Failed to build export document',
-    )
-  }
+  const document = await buildPortableExportDocument(c.env, c.env.APP_VERSION)
+  return c.json(document, 200, {
+    'content-disposition': `attachment; filename="dockmark-export-${document.generatedAt.slice(0, 10)}.json"`,
+  })
 })
 
 importExportRoute.post('/preview', requireAuth, async (c) => {
@@ -58,15 +49,10 @@ importExportRoute.post('/preview', requireAuth, async (c) => {
 importExportRoute.post('/import', requireAuth, async (c) => {
   const request = readImportRequest(await readJson(c))
 
-  try {
-    const result = await importPortableDocument(c.env, request.mode, request.document)
-    const body: ImportResultResponse = result
-    return c.json(body)
-  } catch (caught) {
-    throw apiError(
-      400,
-      'validation_failed',
-      caught instanceof Error ? caught.message : 'Import document is invalid',
-    )
-  }
+  const body: ImportResultResponse = await importPortableDocument(
+    c.env,
+    request.mode,
+    request.document,
+  )
+  return c.json(body)
 })

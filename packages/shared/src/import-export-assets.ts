@@ -1,6 +1,8 @@
 import {
   dockmarkExportSchemaVersion,
   estimateJsonByteLength,
+  summarizeImportDocument,
+  validateImportLimits,
   validateDockmarkExportDocument,
   type DockmarkExportDocument,
 } from './import-export'
@@ -68,6 +70,12 @@ function parseAsset(
   }
 
   const key = typeof value.key === 'string' ? value.key.trim() : ''
+  if (
+    Object.keys(value).some(
+      (field) => !['key', 'hash', 'mimeType', 'byteLength', 'dataBase64'].includes(field),
+    )
+  )
+    errors.push(`${path} contains unexpected fields`)
   const hash = typeof value.hash === 'string' ? value.hash.trim().toLowerCase() : ''
   const mimeType = typeof value.mimeType === 'string' ? value.mimeType.trim().toLowerCase() : ''
   const byteLength = value.byteLength
@@ -181,6 +189,12 @@ export function validatePortableDockmarkExportDocument(
   }
 
   if (records.ok) {
+    errors.push(
+      ...validateImportLimits({
+        byteLength: estimateJsonByteLength(records.value),
+        summary: summarizeImportDocument(records.value),
+      }),
+    )
     for (const item of records.value.items) {
       if (item.iconType === 'r2' && (!item.icon || !seenKeys.has(item.icon))) {
         errors.push(`managed icon asset is missing for service: ${item.name}`)

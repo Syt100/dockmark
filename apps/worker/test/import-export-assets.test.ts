@@ -167,6 +167,90 @@ async function exportedManagedDocument() {
 }
 
 describe('managed icon import/export portability', () => {
+  it('stops before reading bodies beyond the cumulative asset budget', async () => {
+    const keys = new Map<string, number>()
+    const bytes = new Uint8Array(1024 * 1024)
+    bytes.set(pngBytes)
+    let reads = 0
+    let bodies = 0
+    const bucket = {
+      async get(key: string) {
+        reads++
+        return {
+          size: bytes.length,
+          async arrayBuffer() {
+            bodies++
+            const copy = bytes.slice()
+            copy[8] = keys.get(key)!
+            return copy.buffer
+          },
+        }
+      },
+    } as unknown as R2Bucket
+    const env = createMockEnv({ ICONS: bucket })
+    await importDocument(env, v1Document())
+    const original = env.__testStore.items.pop()!
+    for (let i = 0; i < 28; i++) {
+      bytes[8] = i
+      const icon = managedIconKey(await sha256Hex(bytes), 'image/png')
+      keys.set(icon, i)
+      env.__testStore.items.push({ ...original, id: 'row_' + i, icon_type: 'r2', icon })
+    }
+    const res = await app.request('/api/import-export/export', {}, env)
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('20 MiB')
+    expect(bodies).toBe(20)
+    expect(reads).toBeLessThan(keys.size)
+  })
+  it('rejects records exceeding restore limits before reading any icon', async () => {
+    const env = createMockEnv({ ICONS: new MemoryR2().asBucket() })
+    await importDocument(env, v1Document())
+    Object.assign(env.__testStore.items[0]!, {
+      icon_type: 'r2',
+      icon: managedIconKey('a'.repeat(64), 'image/png'),
+      note: 'x'.repeat(1024 * 1024),
+    })
+    const res = await app.request('/api/import-export/export', {}, env)
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('1048576')
+  })
+
+  it('keeps unreferenced bytes from a skipped item out of the import plan', async () => {
+    const { document } = await exportedManagedDocument()
+    const r2 = new MemoryR2()
+    const env = createMockEnv({ ICONS: r2.asBucket() })
+    await importDocument(env, v1Document())
+    const other = v1Document().items[0]!
+    other.id = 'new'
+    other.endpoints[0]!.id = 'new-end'
+    document.items.push(other)
+    document.assets[0]!.dataBase64 = bytesToBase64(new Uint8Array(pngBytes.length))
+    const res = await app.request(
+      '/api/import-export/import',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ mode: 'additiveSkipConflicts', document }),
+      },
+      env,
+    )
+    expect(res.status).toBe(200)
+    expect(r2.count()).toBe(0)
+    expect(env.__testStore.items).toHaveLength(2)
+  })
+
+  it('does not expose storage errors or write D1 records after a failed restore', async () => {
+    const { document } = await exportedManagedDocument()
+    const bucket = new MemoryR2().asBucket()
+    bucket.head = async () => {
+      throw new Error('internal storage detail')
+    }
+    const env = createMockEnv({ ICONS: bucket })
+    const res = await importDocument(env, document)
+    expect(res.status).toBe(500)
+    expect(await res.text()).not.toContain('internal storage detail')
+    expect(env.__testStore.items).toHaveLength(0)
+  })
   it('exports referenced R2 icons once in schema v2', async () => {
     const { key, document } = await exportedManagedDocument()
 

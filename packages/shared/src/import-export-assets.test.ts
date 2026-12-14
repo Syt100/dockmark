@@ -62,6 +62,14 @@ function v2Document() {
 }
 
 describe('asset-aware Dockmark exports', () => {
+  it('rejects secret fields on nested assets and oversized record data', () => {
+    const doc = v2Document()
+    Object.assign(doc.assets[0]!, { apiKey: 'test' })
+    expect(validatePortableDockmarkExportDocument(doc).ok).toBe(false)
+    const large = v2Document()
+    Object.assign(large.items[0]!, { note: 'x'.repeat(1024 * 1024) })
+    expect(validatePortableDockmarkExportDocument(large).ok).toBe(false)
+  })
   it('accepts schema v2 with matching managed icon assets', () => {
     const result = validatePortableDockmarkExportDocument(v2Document())
 

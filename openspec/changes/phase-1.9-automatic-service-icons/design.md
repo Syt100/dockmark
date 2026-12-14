@@ -1,5 +1,11 @@
 # Design
 
+## Review safeguards
+
+Icon fetch and upload responses use `{ candidate }`. Source URLs are for immediate display only and are never written into R2 metadata. A candidate rejected for its image format may be skipped. Storage failures terminate discovery. New managed references require an R2 existence check.
+
+Schema v2 applies the existing record limits in addition to the asset and encoded document budgets. Bound reads before assembling the export. During import, use the final conflict plan to select assets before checking their bytes and restoring them. Report only explicit validation errors to clients.
+
 ## Preview compatibility
 
 Read at most 512 KiB of HTML through Worker HTMLRewriter and stop at the end of the head. An explicit direct download sends only the displayed candidate or user-entered image URL with `direct: true` to the existing fetch endpoint. It performs the same URL checks at every hop and does not probe other paths. A failed download leaves the external candidate or input available.
