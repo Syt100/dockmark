@@ -102,6 +102,20 @@ describe('ImportExportView', () => {
     })
   })
 
+  it('reads a JSON file dropped onto the upload area', async () => {
+    const wrapper = mountView()
+    const dropzone = wrapper.get('[data-import-dropzone]')
+
+    await dropzone.trigger('drop', {
+      dataTransfer: { files: [createFile('{"schemaVersion":1}')] },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('已选择：dockmark.json')
+      expect(wrapper.find('[data-import-dropzone]').text()).toContain('重新选择 JSON 文件')
+    })
+  })
+
   it('shows preview validation errors without enabling import', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
       jsonResponse({

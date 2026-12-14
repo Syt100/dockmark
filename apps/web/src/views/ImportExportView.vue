@@ -53,7 +53,9 @@ const resultDetails = ref<ImportPreviewResponse['details'] | null>(null)
 const isExporting = ref(false)
 const isPreviewing = ref(false)
 const isImporting = ref(false)
+const isDragging = ref(false)
 const replaceAllConfirmation = ref('')
+let dragDepth = 0
 
 const canImport = computed(
   () =>
@@ -172,10 +174,7 @@ async function exportData() {
   }
 }
 
-async function readFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-
+async function loadFile(file: File | null) {
   resetPreview()
   error.value = null
   document.value = null
@@ -190,6 +189,29 @@ async function readFile(event: Event) {
   } catch {
     error.value = '导入文件必须是有效 JSON'
   }
+}
+
+async function readFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  await loadFile(input.files?.[0] ?? null)
+}
+
+function handleDragEnter() {
+  dragDepth += 1
+  isDragging.value = true
+}
+
+function handleDragLeave() {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) {
+    isDragging.value = false
+  }
+}
+
+async function handleDrop(event: DragEvent) {
+  dragDepth = 0
+  isDragging.value = false
+  await loadFile(event.dataTransfer?.files?.[0] ?? null)
 }
 
 async function previewImport() {
@@ -335,14 +357,31 @@ async function executeImport() {
             </span>
             <h3 class="text-sm font-semibold text-[var(--dm-text)]">选择备份文件</h3>
           </div>
-          <label class="mt-3 grid gap-1.5 text-sm">
-            <span class="dm-label">JSON 文件</span>
-            <input
-              class="min-h-10 rounded-[var(--dm-radius-control)] border border-[var(--dm-border-strong)] bg-[var(--dm-surface)] px-3 py-2 text-sm text-[var(--dm-text)] file:mr-3 file:rounded-[var(--dm-radius-control)] file:border-0 file:bg-[var(--dm-primary-soft)] file:px-3 file:py-1.5 file:text-[var(--dm-primary)]"
-              accept="application/json,.json"
-              type="file"
-              @change="readFile"
-            />
+          <label
+            :class="[
+              'mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--dm-radius-surface)] border border-dashed px-4 py-6 text-center transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--dm-focus)]',
+              isDragging
+                ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)]'
+                : 'border-[var(--dm-border-strong)] bg-[var(--dm-surface-muted)] hover:border-[var(--dm-primary)] hover:bg-[var(--dm-primary-soft)]',
+            ]"
+            data-import-dropzone
+            @dragenter.prevent="handleDragEnter"
+            @dragover.prevent
+            @dragleave.prevent="handleDragLeave"
+            @drop.prevent="handleDrop"
+          >
+            <input class="sr-only" accept="application/json,.json" type="file" @change="readFile" />
+            <span
+              class="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]"
+            >
+              <AppIcon class="h-5 w-5" name="upload" />
+            </span>
+            <span class="text-sm font-medium text-[var(--dm-text)]">
+              {{ fileName ? '重新选择 JSON 文件' : '点击选择或拖拽 JSON 文件' }}
+            </span>
+            <span class="text-xs leading-5 text-[var(--dm-text-muted)]">
+              支持 Dockmark 导出的 JSON 备份
+            </span>
           </label>
           <p
             v-if="fileName"
