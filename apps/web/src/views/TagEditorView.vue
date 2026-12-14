@@ -70,38 +70,48 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell
-    v-slot="{ close }"
-    :title="isEditing ? '编辑标签' : '新建标签'"
-    back-to="/tags"
-  >
-    <form class="grid gap-[var(--dm-section-gap)]" @submit.prevent="submit(close)">
-      <FeedbackMessage tone="error" :message="error" />
+  <ResponsiveEditorShell :title="isEditing ? '编辑标签' : '新建标签'" back-to="/tags">
+    <template #default="{ close }">
+      <form
+        id="tag-editor-form"
+        class="grid gap-[var(--dm-section-gap)]"
+        @submit.prevent="submit(close)"
+      >
+        <FeedbackMessage tone="error" :message="error" />
 
-      <EditorLoadingState v-if="isLoadingVisible" message="正在加载标签..." variant="tag" />
+        <EditorLoadingState v-if="isLoadingVisible" message="正在加载标签..." variant="tag" />
 
-      <template v-else>
-        <div class="grid gap-[var(--dm-form-gap)]">
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">标签名称</span>
-            <AppInput v-model="form.name" required />
-          </label>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">Slug</span>
-            <AppInput v-model="form.slug" placeholder="留空则自动生成" />
-          </label>
-        </div>
-
-        <div
-          class="flex flex-col-reverse gap-2 border-t border-[var(--dm-border)] pt-4 sm:flex-row sm:justify-end"
+        <template v-else>
+          <div class="grid gap-[var(--dm-form-gap)]">
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">标签名称</span>
+              <AppInput v-model="form.name" required />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">Slug</span>
+              <AppInput v-model="form.slug" placeholder="留空则自动生成" />
+            </label>
+          </div>
+        </template>
+      </form>
+    </template>
+    <template #actions="{ close }">
+      <div
+        v-if="!isLoadingVisible"
+        class="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-end"
+      >
+        <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
+        <AppButton
+          class="w-full sm:w-auto"
+          form="tag-editor-form"
+          tone="primary"
+          type="submit"
+          :disabled="isSaving"
         >
-          <AppButton type="button" @click="close()">取消</AppButton>
-          <AppButton tone="primary" type="submit" :disabled="isSaving">
-            <AppIcon class="mr-1.5 h-4 w-4" name="check" />
-            {{ isSaving ? '保存中...' : '保存标签' }}
-          </AppButton>
-        </div>
-      </template>
-    </form>
+          <AppIcon class="mr-1.5 h-4 w-4" name="check" />
+          {{ isSaving ? '保存中...' : '保存标签' }}
+        </AppButton>
+      </div>
+    </template>
   </ResponsiveEditorShell>
 </template>

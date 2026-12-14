@@ -17,6 +17,7 @@ const icons: Record<string, string[]> = {
   close: ['M6 6l12 12', 'M18 6 6 18'],
   download: ['M12 4v12', 'M7 11l5 5 5-5', 'M4 20h16'],
   edit: ['M4 20h4L19 9l-4-4L4 16v4Z', 'M13.5 6.5l4 4'],
+  ellipsis: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   filter: ['M4 5h16l-6 7.2V19l-4 1.5v-8.3L4 5Z'],
   globe: [
     'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',

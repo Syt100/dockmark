@@ -168,201 +168,215 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell
-    v-slot="{ close }"
-    :title="isEditing ? '编辑服务' : '新建服务'"
-    back-to="/services"
-  >
-    <form class="grid gap-[var(--dm-section-gap)]" @submit.prevent="submit(close)">
-      <FeedbackMessage tone="error" :message="error" />
+  <ResponsiveEditorShell :title="isEditing ? '编辑服务' : '新建服务'" back-to="/services">
+    <template #default="{ close }">
+      <form
+        id="service-editor-form"
+        class="grid gap-[var(--dm-section-gap)]"
+        @submit.prevent="submit(close)"
+      >
+        <FeedbackMessage tone="error" :message="error" />
 
-      <EditorLoadingState v-if="isLoadingVisible" message="正在加载服务信息..." variant="service" />
+        <EditorLoadingState
+          v-if="isLoadingVisible"
+          message="正在加载服务信息..."
+          variant="service"
+        />
 
-      <template v-else>
-        <section class="dm-form-section">
-          <h2 class="dm-section-title">基本信息</h2>
-          <div class="grid gap-[var(--dm-form-gap)] md:grid-cols-3">
-            <label class="grid gap-1 text-sm">
-              <span class="dm-label">服务名称</span>
-              <AppInput v-model="form.name" required />
-            </label>
-            <label class="grid gap-1 text-sm">
-              <span class="dm-label">分类</span>
-              <AppSelect v-model="form.categoryId" :disabled="isReferenceLoading">
-                <option value="">未分类</option>
-                <option v-for="category in categories" :key="category.id" :value="category.id">
-                  {{ category.name }}
-                </option>
-              </AppSelect>
-            </label>
-            <label class="grid gap-1 text-sm">
-              <span class="dm-label">状态</span>
-              <AppSelect v-model="form.status">
-                <option v-for="(label, value) in statusLabels" :key="value" :value="value">
-                  {{ label }}
-                </option>
-              </AppSelect>
-            </label>
-          </div>
-
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">描述</span>
-            <AppInput v-model="form.description" />
-          </label>
-
-          <div class="grid gap-2 text-sm">
-            <span class="dm-label">图标</span>
-            <ServiceIconEditor
-              v-model:icon="form.icon"
-              v-model:icon-type="form.iconType"
-              :endpoints="form.endpoints"
-              :name="form.name || '服务'"
-            />
-          </div>
-        </section>
-
-        <section class="dm-form-section">
-          <div class="grid gap-3">
-            <div class="flex items-center justify-between gap-3">
-              <h2 class="dm-section-title">访问地址</h2>
-              <AppButton type="button" @click="addEndpoint">
-                <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
-                添加地址
-              </AppButton>
-            </div>
-            <div
-              class="flex flex-wrap gap-1.5 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-1.5"
-            >
-              <AppButton
-                v-for="template in endpointTemplates"
-                :key="template.kind"
-                size="sm"
-                type="button"
-                tone="ghost"
-                @click="addEndpointFromTemplate(template)"
-              >
-                + {{ template.label }}
-              </AppButton>
-            </div>
-          </div>
-
-          <TransitionGroup class="grid gap-2" name="dm-list" tag="div">
-            <div
-              v-for="(endpoint, index) in form.endpoints"
-              :key="index"
-              class="grid gap-3 rounded-[var(--dm-radius-surface)] bg-[var(--dm-surface-muted)] p-3 md:grid-cols-[2.4rem_minmax(7rem,1fr)_minmax(12rem,2fr)_minmax(8rem,1fr)_auto] md:items-end"
-            >
-              <div
-                class="hidden h-[42px] items-center justify-center rounded-[var(--dm-radius-control)] bg-[var(--dm-surface)] text-sm font-semibold text-[var(--dm-text-muted)] ring-1 ring-inset ring-[var(--dm-border)] md:flex"
-              >
-                {{ index + 1 }}
-              </div>
+        <template v-else>
+          <section class="dm-form-section">
+            <h2 class="dm-section-title">基本信息</h2>
+            <div class="grid gap-[var(--dm-form-gap)] md:grid-cols-3">
               <label class="grid gap-1 text-sm">
-                <span class="dm-label">名称</span>
-                <AppInput v-model="endpoint.label" required />
+                <span class="dm-label">服务名称</span>
+                <AppInput v-model="form.name" required />
               </label>
               <label class="grid gap-1 text-sm">
-                <span class="dm-label">URL</span>
-                <AppInput v-model="endpoint.url" placeholder="https://..." required />
-              </label>
-              <label class="grid gap-1 text-sm">
-                <span class="dm-label">类型</span>
-                <AppSelect v-model="endpoint.kind">
-                  <option v-for="kind in endpointKinds" :key="kind" :value="kind">
-                    {{ endpointKindLabels[kind] }}
+                <span class="dm-label">分类</span>
+                <AppSelect v-model="form.categoryId" :disabled="isReferenceLoading">
+                  <option value="">未分类</option>
+                  <option v-for="category in categories" :key="category.id" :value="category.id">
+                    {{ category.name }}
                   </option>
                 </AppSelect>
               </label>
-              <div class="flex flex-wrap items-center gap-2 md:justify-end">
-                <label
-                  class="flex min-h-10 items-center gap-2 whitespace-nowrap text-sm text-[var(--dm-text-muted)]"
-                >
-                  <input
-                    class="h-4 w-4 accent-[var(--dm-primary)]"
-                    :checked="endpoint.isPrimary"
-                    type="radio"
-                    name="primaryEndpoint"
-                    @change="setPrimary(index)"
-                  />
-                  主地址
-                </label>
+              <label class="grid gap-1 text-sm">
+                <span class="dm-label">状态</span>
+                <AppSelect v-model="form.status">
+                  <option v-for="(label, value) in statusLabels" :key="value" :value="value">
+                    {{ label }}
+                  </option>
+                </AppSelect>
+              </label>
+            </div>
+
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">描述</span>
+              <AppInput v-model="form.description" />
+            </label>
+
+            <div class="grid gap-2 text-sm">
+              <span class="dm-label">图标</span>
+              <ServiceIconEditor
+                v-model:icon="form.icon"
+                v-model:icon-type="form.iconType"
+                :endpoints="form.endpoints"
+                :name="form.name || '服务'"
+              />
+            </div>
+          </section>
+
+          <section class="dm-form-section">
+            <div class="grid gap-3">
+              <div class="flex items-center justify-between gap-3">
+                <h2 class="dm-section-title">访问地址</h2>
+                <AppButton type="button" @click="addEndpoint">
+                  <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
+                  添加地址
+                </AppButton>
+              </div>
+              <div
+                class="flex flex-wrap gap-1.5 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-1.5"
+              >
                 <AppButton
-                  v-if="form.endpoints.length > 1"
+                  v-for="template in endpointTemplates"
+                  :key="template.kind"
+                  size="sm"
                   type="button"
                   tone="ghost"
-                  @click="removeEndpoint(index)"
+                  @click="addEndpointFromTemplate(template)"
                 >
-                  移除
+                  + {{ template.label }}
                 </AppButton>
               </div>
             </div>
-          </TransitionGroup>
-        </section>
 
-        <section class="dm-form-section">
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h2 class="dm-section-title">标签</h2>
-            <span class="text-xs text-[var(--dm-text-subtle)]">{{
-              isReferenceLoading ? '正在加载标签...' : `已选 ${selectedTagCount} 个`
-            }}</span>
-          </div>
-          <AppInput
-            v-if="tags.length > 8"
-            v-model="tagQuery"
-            aria-label="搜索标签"
-            placeholder="搜索标签"
-            type="search"
-          />
-          <div v-if="tags.length > 0" class="flex flex-wrap gap-2">
-            <label
-              v-for="tag in filteredTags"
-              :key="tag.id"
-              :class="[
-                'flex min-h-10 items-center gap-2 rounded-[var(--dm-radius-control)] border px-3 py-2 text-sm transition',
-                selectedTagIds.includes(tag.id)
-                  ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]'
-                  : 'border-[var(--dm-border)] bg-[var(--dm-surface)] text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-muted)]',
-              ]"
-            >
-              <input
-                v-model="selectedTagIds"
-                class="h-4 w-4 accent-[var(--dm-primary)]"
-                :value="tag.id"
-                type="checkbox"
-              />
-              {{ tag.name }}
-            </label>
-            <p v-if="filteredTags.length === 0" class="text-sm text-[var(--dm-text-muted)]">
-              没有匹配的标签。
+            <TransitionGroup class="grid gap-2" name="dm-list" tag="div">
+              <div
+                v-for="(endpoint, index) in form.endpoints"
+                :key="index"
+                class="grid gap-3 rounded-[var(--dm-radius-surface)] bg-[var(--dm-surface-muted)] p-3 md:grid-cols-[2.4rem_minmax(7rem,1fr)_minmax(12rem,2fr)_minmax(8rem,1fr)_auto] md:items-end"
+              >
+                <div
+                  class="hidden h-[42px] items-center justify-center rounded-[var(--dm-radius-control)] bg-[var(--dm-surface)] text-sm font-semibold text-[var(--dm-text-muted)] ring-1 ring-inset ring-[var(--dm-border)] md:flex"
+                >
+                  {{ index + 1 }}
+                </div>
+                <label class="grid gap-1 text-sm">
+                  <span class="dm-label">名称</span>
+                  <AppInput v-model="endpoint.label" required />
+                </label>
+                <label class="grid gap-1 text-sm">
+                  <span class="dm-label">URL</span>
+                  <AppInput v-model="endpoint.url" placeholder="https://..." required />
+                </label>
+                <label class="grid gap-1 text-sm">
+                  <span class="dm-label">类型</span>
+                  <AppSelect v-model="endpoint.kind">
+                    <option v-for="kind in endpointKinds" :key="kind" :value="kind">
+                      {{ endpointKindLabels[kind] }}
+                    </option>
+                  </AppSelect>
+                </label>
+                <div class="flex flex-wrap items-center gap-2 md:justify-end">
+                  <label
+                    class="flex min-h-10 items-center gap-2 whitespace-nowrap text-sm text-[var(--dm-text-muted)]"
+                  >
+                    <input
+                      class="h-4 w-4 accent-[var(--dm-primary)]"
+                      :checked="endpoint.isPrimary"
+                      type="radio"
+                      name="primaryEndpoint"
+                      @change="setPrimary(index)"
+                    />
+                    主地址
+                  </label>
+                  <AppButton
+                    v-if="form.endpoints.length > 1"
+                    type="button"
+                    tone="ghost"
+                    @click="removeEndpoint(index)"
+                  >
+                    移除
+                  </AppButton>
+                </div>
+              </div>
+            </TransitionGroup>
+          </section>
+
+          <section class="dm-form-section">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <h2 class="dm-section-title">标签</h2>
+              <span class="text-xs text-[var(--dm-text-subtle)]">{{
+                isReferenceLoading ? '正在加载标签...' : `已选 ${selectedTagCount} 个`
+              }}</span>
+            </div>
+            <AppInput
+              v-if="tags.length > 8"
+              v-model="tagQuery"
+              aria-label="搜索标签"
+              placeholder="搜索标签"
+              type="search"
+            />
+            <div v-if="tags.length > 0" class="flex flex-wrap gap-2">
+              <label
+                v-for="tag in filteredTags"
+                :key="tag.id"
+                :class="[
+                  'flex min-h-10 items-center gap-2 rounded-[var(--dm-radius-control)] border px-3 py-2 text-sm transition',
+                  selectedTagIds.includes(tag.id)
+                    ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]'
+                    : 'border-[var(--dm-border)] bg-[var(--dm-surface)] text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-muted)]',
+                ]"
+              >
+                <input
+                  v-model="selectedTagIds"
+                  class="h-4 w-4 accent-[var(--dm-primary)]"
+                  :value="tag.id"
+                  type="checkbox"
+                />
+                {{ tag.name }}
+              </label>
+              <p v-if="filteredTags.length === 0" class="text-sm text-[var(--dm-text-muted)]">
+                没有匹配的标签。
+              </p>
+            </div>
+            <p v-else class="dm-surface-muted p-3 text-sm text-[var(--dm-text-muted)]">
+              {{ isReferenceLoading ? '标签加载中...' : '还没有标签。' }}
             </p>
-          </div>
-          <p v-else class="dm-surface-muted p-3 text-sm text-[var(--dm-text-muted)]">
-            {{ isReferenceLoading ? '标签加载中...' : '还没有标签。' }}
-          </p>
-        </section>
+          </section>
 
-        <section class="dm-form-section">
-          <h2 class="dm-section-title">凭据提示与备注</h2>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">Vaultwarden 搜索提示</span>
-            <AppInput v-model="form.credentialHint" placeholder="例如：Vaultwarden 搜 Immich" />
-          </label>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">备注</span>
-            <AppTextarea v-model="form.note" />
-          </label>
-        </section>
-
-        <div
-          class="grid gap-2 border-t border-[var(--dm-border)] pt-4 sm:flex sm:flex-row sm:justify-end"
+          <section class="dm-form-section">
+            <h2 class="dm-section-title">凭据提示与备注</h2>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">Vaultwarden 搜索提示</span>
+              <AppInput v-model="form.credentialHint" placeholder="例如：Vaultwarden 搜 Immich" />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">备注</span>
+              <AppTextarea v-model="form.note" />
+            </label>
+          </section>
+        </template>
+      </form>
+    </template>
+    <template #actions="{ close }">
+      <div
+        v-if="!isLoadingVisible"
+        class="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-end"
+      >
+        <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
+        <AppButton
+          class="w-full sm:w-auto"
+          form="service-editor-form"
+          tone="primary"
+          type="submit"
+          :disabled="isSaving"
         >
-          <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
-          <AppButton class="w-full sm:w-auto" tone="primary" type="submit" :disabled="isSaving">
-            <AppIcon class="mr-1.5 h-4 w-4" name="check" />
-            {{ isSaving ? '保存中...' : '保存服务' }}
-          </AppButton>
-        </div>
-      </template>
-    </form>
+          <AppIcon class="mr-1.5 h-4 w-4" name="check" />
+          {{ isSaving ? '保存中...' : '保存服务' }}
+        </AppButton>
+      </div>
+    </template>
   </ResponsiveEditorShell>
 </template>

@@ -73,50 +73,60 @@ onMounted(load)
 </script>
 
 <template>
-  <ResponsiveEditorShell
-    v-slot="{ close }"
-    :title="isEditing ? '编辑分类' : '新建分类'"
-    back-to="/categories"
-  >
-    <form class="grid gap-[var(--dm-section-gap)]" @submit.prevent="submit(close)">
-      <FeedbackMessage tone="error" :message="error" />
+  <ResponsiveEditorShell :title="isEditing ? '编辑分类' : '新建分类'" back-to="/categories">
+    <template #default="{ close }">
+      <form
+        id="category-editor-form"
+        class="grid gap-[var(--dm-section-gap)]"
+        @submit.prevent="submit(close)"
+      >
+        <FeedbackMessage tone="error" :message="error" />
 
-      <EditorLoadingState v-if="isLoadingVisible" message="正在加载分类..." variant="category" />
+        <EditorLoadingState v-if="isLoadingVisible" message="正在加载分类..." variant="category" />
 
-      <template v-else>
-        <div class="grid gap-[var(--dm-form-gap)] md:grid-cols-2">
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">分类名称</span>
-            <AppInput v-model="form.name" required />
-          </label>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">Slug</span>
-            <AppInput v-model="form.slug" placeholder="留空则自动生成" />
-          </label>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">图标</span>
-            <AppInput v-model="form.icon" placeholder="例如 🧰" />
-          </label>
-          <label class="grid gap-1 text-sm">
-            <span class="dm-label">颜色</span>
-            <AppInput v-model="form.color" placeholder="#2563eb" />
-          </label>
-          <label class="grid gap-1 text-sm md:col-span-2">
-            <span class="dm-label">排序</span>
-            <AppInput v-model="form.sortOrder" type="number" />
-          </label>
-        </div>
-
-        <div
-          class="flex flex-col-reverse gap-2 border-t border-[var(--dm-border)] pt-4 sm:flex-row sm:justify-end"
+        <template v-else>
+          <div class="grid gap-[var(--dm-form-gap)] md:grid-cols-2">
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">分类名称</span>
+              <AppInput v-model="form.name" required />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">Slug</span>
+              <AppInput v-model="form.slug" placeholder="留空则自动生成" />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">图标</span>
+              <AppInput v-model="form.icon" placeholder="例如 🧰" />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span class="dm-label">颜色</span>
+              <AppInput v-model="form.color" placeholder="#2563eb" />
+            </label>
+            <label class="grid gap-1 text-sm md:col-span-2">
+              <span class="dm-label">排序</span>
+              <AppInput v-model="form.sortOrder" type="number" />
+            </label>
+          </div>
+        </template>
+      </form>
+    </template>
+    <template #actions="{ close }">
+      <div
+        v-if="!isLoadingVisible"
+        class="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-end"
+      >
+        <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
+        <AppButton
+          class="w-full sm:w-auto"
+          form="category-editor-form"
+          tone="primary"
+          type="submit"
+          :disabled="isSaving"
         >
-          <AppButton type="button" @click="close()">取消</AppButton>
-          <AppButton tone="primary" type="submit" :disabled="isSaving">
-            <AppIcon class="mr-1.5 h-4 w-4" name="check" />
-            {{ isSaving ? '保存中...' : '保存分类' }}
-          </AppButton>
-        </div>
-      </template>
-    </form>
+          <AppIcon class="mr-1.5 h-4 w-4" name="check" />
+          {{ isSaving ? '保存中...' : '保存分类' }}
+        </AppButton>
+      </div>
+    </template>
   </ResponsiveEditorShell>
 </template>

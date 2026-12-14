@@ -48,6 +48,7 @@
   --dm-control-y: 0.5rem;
   --dm-form-gap: 1rem;
   --dm-toolbar-gap: 0.625rem;
+  --dm-bottom-nav-height: 4.5rem;
 
   --dm-radius-control: 0.75rem;
   --dm-radius-surface: 1.125rem;
@@ -337,7 +338,8 @@ a {
   color: var(--dm-text);
 }
 
-.dm-nav-link[aria-current='page'] {
+.dm-nav-link[aria-current='page'],
+.dm-nav-link.is-active {
   background: var(--dm-primary-soft);
   color: var(--dm-primary);
 }
@@ -363,9 +365,56 @@ a {
   color: var(--dm-text);
 }
 
-.dm-nav-pill[aria-current='page'] {
+.dm-nav-pill[aria-current='page'],
+.dm-nav-pill.is-active {
   background: var(--dm-primary-soft);
   color: var(--dm-primary);
+}
+
+.dm-bottom-nav-item {
+  display: flex;
+  min-height: 3.5rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  border-radius: var(--dm-radius-control);
+  padding: 0.4rem 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--dm-text-muted);
+  transition:
+    background-color var(--dm-transition),
+    color var(--dm-transition);
+}
+
+.dm-bottom-nav-item:hover {
+  background: var(--dm-surface-muted);
+  color: var(--dm-text);
+}
+
+.dm-bottom-nav-item[aria-current='page'],
+.dm-bottom-nav-item.is-active,
+.dm-bottom-nav-item[aria-expanded='true'] {
+  background: var(--dm-primary-soft);
+  color: var(--dm-primary);
+}
+
+.dm-bottom-nav-item:focus-visible {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+}
+
+.dm-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.dm-disclosure-chevron {
+  transition: transform var(--dm-motion-base) var(--dm-motion-ease);
+}
+
+.dm-card details[open] .dm-disclosure-chevron {
+  transform: rotate(180deg);
 }
 
 .dm-editor-loading {
@@ -422,6 +471,19 @@ a {
 .dm-panel-leave-to {
   opacity: 0;
   transform: translateX(1.5rem) scale(0.985);
+}
+
+.dm-sheet-enter-active,
+.dm-sheet-leave-active {
+  transition:
+    opacity var(--dm-motion-base) var(--dm-motion-ease),
+    transform var(--dm-motion-slow) var(--dm-motion-ease-out);
+}
+
+.dm-sheet-enter-from,
+.dm-sheet-leave-to {
+  opacity: 0;
+  transform: translateY(0.75rem);
 }
 
 .dm-feedback-enter-active,
@@ -489,6 +551,8 @@ a {
 
   .dm-panel-enter-from,
   .dm-panel-leave-to,
+  .dm-sheet-enter-from,
+  .dm-sheet-leave-to,
   .dm-feedback-enter-from,
   .dm-feedback-leave-to,
   .dm-list-enter-from,

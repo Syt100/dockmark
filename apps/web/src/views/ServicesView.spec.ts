@@ -96,7 +96,7 @@ function createTestRouter(initialPath: string) {
 }
 
 describe('ServicesView', () => {
-  it('uses one shared card view by default with filters visually collapsed and card editing available', async () => {
+  it('uses a shared card view with search always visible and extra filters collapsed', async () => {
     const fetchMock = mockServices()
     vi.stubGlobal('fetch', fetchMock)
 
@@ -109,6 +109,7 @@ describe('ServicesView', () => {
     expect(wrapper.text()).toContain('照片分类')
     expect(wrapper.find('[aria-label="卡片视图"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.find('[aria-label="列表视图"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('input[aria-label="搜索服务"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="展开筛选"]').exists()).toBe(true)
     expect(wrapper.get('[data-service-filter-collapse]').attributes('data-state')).toBe('closed')
     expect(wrapper.get('#service-filters').attributes('aria-hidden')).toBe('true')
@@ -116,10 +117,13 @@ describe('ServicesView', () => {
       '/services/item_1/edit',
     )
 
+    await wrapper.get('input[aria-label="搜索服务"]').setValue('不存在')
+    expect(wrapper.text()).toContain('没有符合筛选条件的服务')
+
     vi.unstubAllGlobals()
   })
 
-  it('expands and collapses the shared filter form without replacing the collapse container', async () => {
+  it('expands and collapses the extra filter form without replacing the collapse container', async () => {
     vi.stubGlobal('fetch', mockServices())
     const router = createTestRouter('/services')
     await router.isReady()
@@ -138,14 +142,23 @@ describe('ServicesView', () => {
     expect(wrapper.find('select[aria-label="按状态筛选服务"]').exists()).toBe(true)
     expect(wrapper.find('select[aria-label="按标签筛选服务"]').exists()).toBe(true)
 
-    await wrapper.get('input[aria-label="搜索服务"]').setValue('不存在')
-    expect(wrapper.text()).toContain('没有符合筛选条件的服务')
+    await wrapper.get('select[aria-label="按状态筛选服务"]').setValue('hidden')
+    expect(wrapper.get('[aria-label="收起筛选"]').text()).toContain('1')
+    expect(wrapper.findAll('button').some((button) => button.text() === '清空筛选')).toBe(true)
 
     await wrapper.get('[aria-label="收起筛选"]').trigger('click')
 
     expect(collapse.attributes('data-state')).toBe('closed')
     expect(filterPanel.attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('[data-service-filter-collapse]').exists()).toBe(true)
+
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '清空筛选')
+      ?.trigger('click')
+    expect(
+      (wrapper.get('select[aria-label="按状态筛选服务"]').element as HTMLSelectElement).value,
+    ).toBe('')
 
     vi.unstubAllGlobals()
   })

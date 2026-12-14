@@ -6,7 +6,7 @@ defineProps<{
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+  <section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div class="min-w-0">
       <h1
         class="text-[1.7rem] font-semibold leading-tight tracking-tight text-[var(--dm-text)] sm:text-[2rem]"

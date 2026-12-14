@@ -83,6 +83,10 @@ const hasFilters = computed(
     selectedStatus.value !== '' ||
     selectedTagId.value !== '',
 )
+const activeFilterCount = computed(
+  () =>
+    [selectedCategoryId.value, selectedStatus.value, selectedTagId.value].filter(Boolean).length,
+)
 const categoryById = computed(
   () => new Map(categories.value.map((category) => [category.id, category.name])),
 )
@@ -222,10 +226,44 @@ watch(
 <template>
   <main class="dm-page-grid">
     <div :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'">
-      <section class="grid">
+      <section class="grid gap-4">
         <PageHeader title="服务" description="用卡片快速打开服务，或切换列表视图进行集中管理。">
           <template #actions>
             <RefreshIndicator :active="isRefreshing" />
+            <AppLinkButton :to="newServiceTo" tone="primary">
+              <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
+              新建服务
+            </AppLinkButton>
+          </template>
+        </PageHeader>
+
+        <div class="grid">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="min-w-[12rem] flex-1 sm:min-w-[16rem]">
+              <SearchInput
+                v-model="query"
+                label="搜索服务"
+                name="services-search"
+                placeholder="搜索服务、URL、分类或标签"
+              />
+            </div>
+
+            <AppIconButton
+              class="relative shrink-0 border border-[var(--dm-border)] bg-[var(--dm-surface)] shadow-[var(--dm-shadow-surface)]"
+              :label="areFiltersOpen ? '收起筛选' : '展开筛选'"
+              :aria-expanded="areFiltersOpen"
+              aria-controls="service-filters"
+              @click="toggleFilters"
+            >
+              <AppIcon class="h-4 w-4" name="filter" />
+              <span
+                v-if="activeFilterCount > 0"
+                aria-hidden="true"
+                class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--dm-primary)] px-1 text-[0.625rem] font-semibold leading-none text-[var(--dm-on-primary)]"
+              >
+                {{ activeFilterCount }}
+              </span>
+            </AppIconButton>
 
             <div
               class="inline-flex items-center rounded-[var(--dm-radius-full)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-1 shadow-[var(--dm-shadow-surface)]"
@@ -258,94 +296,70 @@ watch(
               </AppIconButton>
             </div>
 
-            <AppIconButton
-              class="relative border border-[var(--dm-border)] bg-[var(--dm-surface)] shadow-[var(--dm-shadow-surface)]"
-              :label="areFiltersOpen ? '收起筛选' : '展开筛选'"
-              :aria-expanded="areFiltersOpen"
-              aria-controls="service-filters"
-              @click="toggleFilters"
+            <AppButton
+              v-if="hasFilters"
+              class="ml-auto"
+              size="sm"
+              tone="ghost"
+              type="button"
+              @click="clearFilters"
             >
-              <AppIcon class="h-4 w-4" name="filter" />
-              <span
-                v-if="hasFilters"
-                aria-hidden="true"
-                class="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--dm-primary)]"
-              />
-            </AppIconButton>
+              清空筛选
+            </AppButton>
+          </div>
 
-            <AppLinkButton :to="newServiceTo" tone="primary">
-              <AppIcon class="mr-1.5 h-4 w-4" name="plus" />
-              新建服务
-            </AppLinkButton>
-          </template>
-        </PageHeader>
-
-        <div
-          data-service-filter-collapse
-          :data-state="areFiltersOpen ? 'open' : 'closed'"
-          :class="[
-            'grid transition-[grid-template-rows] duration-[var(--dm-motion-slow)] ease-[var(--dm-motion-ease)] motion-reduce:transition-none',
-            areFiltersOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-          ]"
-        >
-          <div class="min-h-0 overflow-hidden" :inert="!areFiltersOpen">
-            <section
-              id="service-filters"
-              class="dm-surface mt-[var(--dm-section-gap)] p-3 transition-opacity duration-[var(--dm-motion-base)] sm:p-4"
-              :class="areFiltersOpen ? 'opacity-100' : 'opacity-0'"
-              :aria-hidden="!areFiltersOpen"
-            >
-              <div
-                class="grid gap-3 md:grid-cols-[minmax(14rem,2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_auto] md:items-center"
+          <div
+            data-service-filter-collapse
+            :data-state="areFiltersOpen ? 'open' : 'closed'"
+            :class="[
+              'grid transition-[grid-template-rows] duration-[var(--dm-motion-slow)] ease-[var(--dm-motion-ease)] motion-reduce:transition-none',
+              areFiltersOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+            ]"
+          >
+            <div class="min-h-0 overflow-hidden" :inert="!areFiltersOpen">
+              <section
+                id="service-filters"
+                :class="[
+                  'dm-surface p-3 transition-opacity duration-[var(--dm-motion-base)] sm:p-4',
+                  areFiltersOpen ? 'mt-3 opacity-100' : 'opacity-0',
+                ]"
+                :aria-hidden="!areFiltersOpen"
               >
-                <SearchInput
-                  v-model="query"
-                  label="搜索服务"
-                  name="services-search"
-                  placeholder="搜索服务、URL、分类或标签"
-                />
-                <AppSelect
-                  v-model="selectedCategoryId"
-                  aria-label="按分类筛选服务"
-                  name="services-category-filter"
-                >
-                  <option value="">全部分类</option>
-                  <option value="__uncategorized">未分类</option>
-                  <option v-for="category in categories" :key="category.id" :value="category.id">
-                    {{ category.name }}
-                  </option>
-                </AppSelect>
-                <AppSelect
-                  v-model="selectedStatus"
-                  aria-label="按状态筛选服务"
-                  name="services-status-filter"
-                >
-                  <option value="">全部状态</option>
-                  <option v-for="(label, value) in statusLabels" :key="value" :value="value">
-                    {{ label }}
-                  </option>
-                </AppSelect>
-                <AppSelect
-                  v-model="selectedTagId"
-                  aria-label="按标签筛选服务"
-                  name="services-tag-filter"
-                >
-                  <option value="">全部标签</option>
-                  <option v-for="tag in availableTags" :key="tag.id" :value="tag.id">
-                    {{ tag.name }}
-                  </option>
-                </AppSelect>
-                <AppButton
-                  class="justify-self-start"
-                  :disabled="!hasFilters"
-                  tone="ghost"
-                  type="button"
-                  @click="clearFilters"
-                >
-                  清空
-                </AppButton>
-              </div>
-            </section>
+                <div class="grid gap-3 md:grid-cols-3">
+                  <AppSelect
+                    v-model="selectedCategoryId"
+                    aria-label="按分类筛选服务"
+                    name="services-category-filter"
+                  >
+                    <option value="">全部分类</option>
+                    <option value="__uncategorized">未分类</option>
+                    <option v-for="category in categories" :key="category.id" :value="category.id">
+                      {{ category.name }}
+                    </option>
+                  </AppSelect>
+                  <AppSelect
+                    v-model="selectedStatus"
+                    aria-label="按状态筛选服务"
+                    name="services-status-filter"
+                  >
+                    <option value="">全部状态</option>
+                    <option v-for="(label, value) in statusLabels" :key="value" :value="value">
+                      {{ label }}
+                    </option>
+                  </AppSelect>
+                  <AppSelect
+                    v-model="selectedTagId"
+                    aria-label="按标签筛选服务"
+                    name="services-tag-filter"
+                  >
+                    <option value="">全部标签</option>
+                    <option v-for="tag in availableTags" :key="tag.id" :value="tag.id">
+                      {{ tag.name }}
+                    </option>
+                  </AppSelect>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </section>
@@ -370,7 +384,7 @@ watch(
         <p class="mt-1 max-w-sm text-sm leading-6 text-[var(--dm-text-muted)]">
           {{
             hasFilters
-              ? '展开筛选后可以清空条件或换一个条件试试。'
+              ? '调整搜索或筛选条件后再试，或清空筛选。'
               : '可以新建服务，开始整理自部署入口。'
           }}
         </p>
@@ -421,11 +435,11 @@ watch(
         <div class="dm-list-shell hidden xl:block">
           <table class="w-full table-fixed text-left text-sm">
             <colgroup>
-              <col class="w-[24%]" />
-              <col class="w-[20%]" />
-              <col class="w-[12%]" />
-              <col class="w-[20%]" />
-              <col class="w-[24%]" />
+              <col class="w-[27%]" />
+              <col class="w-[22%]" />
+              <col class="w-[13%]" />
+              <col class="w-[21%]" />
+              <col class="w-[17%]" />
             </colgroup>
             <thead class="dm-list-head text-[0.6875rem] font-medium uppercase tracking-wider">
               <tr>
@@ -526,15 +540,6 @@ watch(
                 </td>
                 <td class="px-4 py-3.5 align-middle">
                   <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-                    <a
-                      v-if="row.primaryEndpoint"
-                      class="inline-flex min-h-8 items-center justify-center gap-1 rounded-[var(--dm-radius-control)] px-2.5 py-1 text-sm font-medium text-[var(--dm-primary)] transition hover:bg-[var(--dm-primary-soft)]"
-                      :href="row.primaryEndpoint.url"
-                      target="_blank"
-                    >
-                      打开
-                      <AppIcon class="h-3.5 w-3.5" name="arrow-up-right" />
-                    </a>
                     <AppLinkButton :to="editorTo(row.item.id)" tone="ghost" size="sm">
                       <AppIcon class="mr-1 h-3.5 w-3.5" name="edit" />
                       编辑

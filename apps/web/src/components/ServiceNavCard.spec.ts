@@ -29,30 +29,71 @@ const item = {
       createdAt: '2026-05-29T00:00:00.000Z',
       updatedAt: '2026-05-29T00:00:00.000Z',
     },
+    {
+      id: 'end_2',
+      itemId: 'item_immich',
+      label: '内网',
+      url: 'http://192.168.1.10:2283',
+      kind: 'lan' as const,
+      isPrimary: false,
+      sortOrder: 1,
+      createdAt: '2026-05-29T00:00:00.000Z',
+      updatedAt: '2026-05-29T00:00:00.000Z',
+    },
   ],
 }
 
-describe('ServiceNavCard', () => {
-  it('top-aligns the service icon and exposes an icon-only edit action', () => {
-    const wrapper = mount(ServiceNavCard, {
-      props: {
-        item,
-        editTo: '/services/item_immich/edit',
-      },
-      global: {
-        stubs: {
-          RouterLink: {
-            props: ['to'],
-            template: '<a :href="to"><slot /></a>',
-          },
+function mountCard(overrides: Record<string, unknown> = {}) {
+  return mount(ServiceNavCard, {
+    props: {
+      item: { ...item, ...overrides },
+      editTo: '/services/item_immich/edit',
+    },
+    global: {
+      stubs: {
+        RouterLink: {
+          props: ['to'],
+          template: '<a :href="to"><slot /></a>',
         },
       },
-    })
+    },
+  })
+}
 
-    expect(wrapper.find('.flex.min-w-0.flex-1').classes()).toContain('items-start')
-    expect(wrapper.get('a[aria-label="编辑服务"]').attributes('href')).toBe(
-      '/services/item_immich/edit',
-    )
-    expect(wrapper.get('a[aria-label="编辑服务"]').text()).toBe('')
+describe('ServiceNavCard', () => {
+  it('uses the primary endpoint as the card-wide open action with an icon-only edit action', () => {
+    const wrapper = mountCard()
+
+    const openLink = wrapper.get('a[aria-label="打开 Immich：公网"]')
+    expect(openLink.attributes('href')).toBe('https://photos.example.test')
+    expect(openLink.classes()).toContain('after:absolute')
+    expect(openLink.classes()).toContain('after:inset-0')
+    expect(wrapper.get('article').classes()).toContain('relative')
+
+    const editLink = wrapper.get('a[aria-label="编辑服务"]')
+    expect(editLink.attributes('href')).toBe('/services/item_immich/edit')
+    expect(editLink.text()).toBe('')
+    expect(editLink.classes()).toContain('z-10')
+    expect(editLink.classes().some((className) => className.includes('opacity-0'))).toBe(false)
+  })
+
+  it('keeps secondary endpoints in a collapsed details disclosure', () => {
+    const wrapper = mountCard()
+
+    const details = wrapper.get('details')
+    expect(details.attributes('open')).toBeUndefined()
+    expect(details.classes()).toContain('relative')
+    expect(details.classes()).toContain('z-10')
+    expect(details.text()).toContain('其他地址')
+    expect(details.text()).toContain('1')
+    expect(wrapper.get('a[href="http://192.168.1.10:2283"]').text()).toContain('内网')
+  })
+
+  it('shows an empty state without an open link when no endpoint exists', () => {
+    const wrapper = mountCard({ endpoints: [] })
+
+    expect(wrapper.text()).toContain('未配置地址')
+    expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
+    expect(wrapper.find('details').exists()).toBe(false)
   })
 })

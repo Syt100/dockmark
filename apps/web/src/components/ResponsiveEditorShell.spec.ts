@@ -92,4 +92,30 @@ describe('ResponsiveEditorShell', () => {
     expect(centeringLayer.classes()).toContain('fixed')
     expect(dialog.classes()).toContain('pointer-events-auto')
   })
+
+  it('renders the actions slot in a dedicated footer outside the scrolling dialog body', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<button>表单内容</button>',
+        actions: '<button>底部保存</button>',
+      },
+    })
+
+    const dialog = wrapper.get('[role="dialog"]')
+    const scroller = dialog.get('.overflow-y-auto')
+
+    expect(scroller.text()).toContain('表单内容')
+    expect(scroller.text()).not.toContain('底部保存')
+    expect(dialog.text()).toContain('底部保存')
+  })
 })
