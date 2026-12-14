@@ -149,6 +149,21 @@ describe('ServiceIconEditor', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(wrapper.find('[data-icon-candidate]').exists()).toBe(true)
 
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { error: { code: 'validation_failed', message: '图片不可用' } },
+        { status: 400 },
+      ),
+    )
+    await buttonByText(wrapper, '服务端托管此图标').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      url: 'https://example.test/favicon.ico',
+      direct: true,
+    })
+    expect(wrapper.text()).toContain('图片不可用')
+    expect(wrapper.emitted('update:icon')).toBeUndefined()
+
     await buttonByText(wrapper, '使用此图标').trigger('click')
     expect(wrapper.emitted('update:iconType')?.at(-1)).toEqual(['url'])
     expect(wrapper.emitted('update:icon')?.at(-1)).toEqual(['https://example.test/favicon.ico'])

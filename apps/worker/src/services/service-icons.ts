@@ -8,6 +8,7 @@ import {
   type ManagedIconDiscoveryResult,
   type ManagedIconMimeType,
 } from '@dockmark/shared'
+import { decodeHTMLAttribute } from 'entities'
 
 export class IconDiscoveryError extends Error {
   constructor(message: string) {
@@ -220,20 +221,6 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   return new TextDecoder().decode(await readBoundedBytes(response, limit))
 }
 
-function attributeMap(tag: string): Map<string, string> {
-  const attributes = new Map<string, string>()
-  const attributePattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
-  let match: RegExpExecArray | null
-
-  while ((match = attributePattern.exec(tag)) !== null) {
-    const name = (match[1] ?? '').toLowerCase()
-    if (name === 'link') continue
-    attributes.set(name, match[2] ?? match[3] ?? match[4] ?? '')
-  }
-
-  return attributes
-}
-
 function largestDeclaredSize(value: string | undefined): number | undefined {
   if (!value) return undefined
 
@@ -247,51 +234,79 @@ function largestDeclaredSize(value: string | undefined): number | undefined {
   return largest || undefined
 }
 
-export function discoverHtmlCandidates(
-  html: string,
-  pageUrl: URL,
-): {
-  candidates: IconCandidate[]
-  manifestUrls: string[]
-} {
+export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
   const candidates: IconCandidate[] = []
   const manifestUrls: string[] = []
-  const linkPattern = /<link\b[^>]*>/gi
-  let match: RegExpExecArray | null
+  const input = response.body?.getReader()
+  if (!input) return { candidates, manifestUrls, truncated: false }
 
-  while ((match = linkPattern.exec(html)) !== null) {
-    const attributes = attributeMap(match[0])
-    const href = attributes.get('href')?.trim()
-    if (!href) continue
-
-    let resolved: string
-    try {
-      resolved = new URL(href, pageUrl).toString()
-    } catch {
-      continue
-    }
-
-    const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-
-    if (rel.includes('manifest')) {
-      manifestUrls.push(resolved)
-      continue
-    }
-
-    const isApple = rel.includes('apple-touch-icon') || rel.includes('apple-touch-icon-precomposed')
-    const isIcon = rel.includes('icon') || (rel.includes('shortcut') && rel.includes('icon'))
-
-    if (!isApple && !isIcon) continue
-
-    candidates.push({
-      url: resolved,
-      source: isApple ? 'apple-touch-icon' : 'html-icon',
-      mimeType: attributes.get('type') || undefined,
-      size: largestDeclaredSize(attributes.get('sizes')),
+  let remaining: number = automaticIconLimits.maxHtmlBytes
+  let done = false
+  const prefix = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (!remaining || done) return controller.close()
+        const chunk = await input.read()
+        if (chunk.done) return controller.close()
+        const part = chunk.value.subarray(0, remaining)
+        remaining -= part.byteLength
+        controller.enqueue(part)
+      },
+    },
+    { highWaterMark: 0 },
+  )
+  const parser = new HTMLRewriter()
+    .on('head', {
+      element(head) {
+        head.onEndTag(() => {
+          done = true
+        })
+      },
     })
+    .on('body', {
+      element() {
+        done = true
+      },
+    })
+    .on('link', {
+      element(link) {
+        if (done) return
+        const href = link.getAttribute('href')?.trim()
+        if (!href || href.length > automaticIconLimits.maxSourceUrlLength) return
+        const rel = (link.getAttribute('rel') ?? '').toLowerCase().split(/\s+/)
+        let url: string
+        try {
+          url = new URL(decodeHTMLAttribute(href), pageUrl).toString()
+        } catch {
+          return
+        }
+        if (rel.includes('manifest') && !manifestUrls.length) manifestUrls.push(url)
+        const apple =
+          rel.includes('apple-touch-icon') || rel.includes('apple-touch-icon-precomposed')
+        if ((!apple && !rel.includes('icon')) || candidates.length >= 64) return
+        candidates.push({
+          url,
+          source: apple ? 'apple-touch-icon' : 'html-icon',
+          mimeType: link.getAttribute('type') || undefined,
+          size: largestDeclaredSize(link.getAttribute('sizes') ?? undefined),
+        })
+      },
+    })
+  try {
+    const output = parser.transform(new Response(prefix)).body
+    if (output)
+      await output.pipeTo(
+        new WritableStream({
+          write() {
+            /* discard transformed markup */
+          },
+        }),
+      )
+  } finally {
+    await input.cancel().catch(() => {})
+    input.releaseLock()
   }
-
-  return { candidates, manifestUrls: [...new Set(manifestUrls)].slice(0, 1) }
+  return { candidates, manifestUrls, truncated: !done && !remaining }
 }
 
 export function discoverManifestCandidates(manifest: unknown, manifestUrl: URL): IconCandidate[] {
@@ -377,6 +392,10 @@ export function detectManagedIconMimeType(bytes: Uint8Array): ManagedIconMimeTyp
   return null
 }
 
+function looksLikeSvg(bytes: Uint8Array) {
+  return /^\s*<(?:svg\b|\?xml\b|!--)/i.test(new TextDecoder().decode(bytes.subarray(0, 512)))
+}
+
 function bytesToHex(bytes: ArrayBuffer): string {
   return [...new Uint8Array(bytes)].map((value) => value.toString(16).padStart(2, '0')).join('')
 }
@@ -390,6 +409,14 @@ export async function storeManagedIcon(
     throw new IconDiscoveryError(`图标大小必须在 1 到 ${automaticIconLimits.maxIconBytes} 字节之间`)
   }
 
+  if (looksLikeSvg(bytes)) {
+    try {
+      const { rasterizeSvg } = await import('./svg-renderer')
+      bytes = await rasterizeSvg(bytes)
+    } catch {
+      throw new IconDiscoveryError('SVG 无法安全转换，请使用静态图标或 PNG 图片')
+    }
+  }
   const mimeType = detectManagedIconMimeType(bytes)
   if (!mimeType || !isManagedIconMimeType(mimeType)) {
     throw new IconDiscoveryError('仅支持 PNG、JPEG、WebP、GIF 或 ICO 作为托管图标')
@@ -428,7 +455,7 @@ async function tryStoreCandidate(
       candidate.url,
       {
         headers: {
-          accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
+          accept: 'image/svg+xml,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
         },
       },
       trace,
@@ -450,6 +477,7 @@ export async function discoverAndStoreIcon(
   bucket: R2Bucket,
   sourceUrl: string,
   trace?: IconTrace,
+  direct = false,
 ): Promise<ManagedIconDiscoveryResult> {
   const stage = (name: string) => trace && ((event: string) => trace(`${name} ${event}`))
   const pageUrl = assertSafeExternalUrl(sourceUrl)
@@ -470,13 +498,27 @@ export async function discoverAndStoreIcon(
     }
   }
 
+  if (direct) {
+    if (!response.ok)
+      throw new IconDiscoveryError(`图片下载失败（HTTP ${response.status}），可保留外部图标`)
+    const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
+    return storeManagedIcon(bucket, bytes, response.url || pageUrl.toString())
+  }
+  let truncated = false
   const effectivePageUrl = assertSafeExternalUrl(response.url || pageUrl.toString())
   const candidates: IconCandidate[] = []
 
   if (response.ok) {
     try {
-      const html = await readBoundedText(response, automaticIconLimits.maxHtmlBytes)
-      const discovered = discoverHtmlCandidates(html, effectivePageUrl)
+      const discovered = await discoverHtmlCandidates(response, effectivePageUrl)
+      truncated = discovered.truncated
+      trace?.(
+        truncated
+          ? 'page limit'
+          : discovered.candidates.length
+            ? 'page declared'
+            : 'page undeclared',
+      )
       candidates.push(...discovered.candidates)
 
       for (const manifestUrl of discovered.manifestUrls) {
@@ -520,5 +562,9 @@ export async function discoverAndStoreIcon(
   if (response.status === 403) {
     throw new IconDiscoveryError('目标网站拒绝了服务端请求（HTTP 403），请尝试“浏览器获取”')
   }
-  throw new IconDiscoveryError('没有找到可用的网站图标')
+  if (truncated)
+    throw new IconDiscoveryError('网页头部超过读取限制，未找到可用图标，请尝试“浏览器获取”')
+  if (!response.ok && response.status !== 404)
+    throw new IconDiscoveryError(`网页请求失败（HTTP ${response.status}），请尝试“浏览器获取”`)
+  throw new IconDiscoveryError('没有找到可用的网站图标，请尝试“浏览器获取”或填写图片 URL')
 }

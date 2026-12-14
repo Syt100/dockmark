@@ -1,5 +1,9 @@
 # Tasks
 
+- [x] Stream bounded HTML metadata and retain early declarations from large documents.
+- [x] Offer explicit direct hosting of external candidates without automatic mode switching.
+- [x] Render bounded static SVG to PNG and verify that unsafe originals cannot enter managed storage.
+
 - [x] Add private R2 icon buckets/bindings for development or preview and production environments.
 - [x] Add shared automatic-icon API types, discovery result types, and explicit fetch/upload limits.
 - [x] Implement managed icon validation, SHA-256 content addressing, R2 storage, and authenticated asset delivery.

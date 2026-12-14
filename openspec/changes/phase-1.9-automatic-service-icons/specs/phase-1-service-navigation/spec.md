@@ -28,6 +28,11 @@ Dockmark SHALL let an authenticated user explicitly discover a service icon from
 ### Requirement: Icon discovery uses bounded deterministic candidates
 Dockmark SHALL discover site-declared icon metadata before conventional fallback paths and SHALL evaluate only a bounded set of candidates.
 
+#### Scenario: Large page declares icons early
+- **WHEN** a bounded HTML prefix contains icon links but the full response exceeds the page budget
+- **THEN** the Worker SHALL retain complete icon declarations from the head and stop at its end or the byte limit
+- **AND** it SHALL ignore apparent links inside comments and scripts.
+
 #### Scenario: Site declares icon metadata
 - **WHEN** readable HTML declares favicon, shortcut icon, apple-touch-icon, or a web manifest with icon entries
 - **THEN** Dockmark SHALL resolve declared candidate URLs relative to their declaring document
@@ -101,6 +106,18 @@ Dockmark SHALL persist readable discovered icon bytes as private, content-addres
 #### Scenario: Potentially active image content is received
 - **WHEN** an uploaded or fetched format could execute active same-origin content if served directly, including unsanitized SVG
 - **THEN** Dockmark SHALL reject it from managed storage or process it through a separately reviewed sanitization path before same-origin serving.
+
+#### Scenario: Static SVG is discovered or uploaded
+- **WHEN** the Worker receives a supported static SVG within the rendering limits
+- **THEN** it SHALL render it to a bounded PNG without executing scripts or loading external resources
+- **AND** only the PNG SHALL be hashed, stored, served and exported
+- **AND** invalid, active or excessive inputs SHALL be rejected without storing SVG bytes.
+
+#### Scenario: User asks to host a browser-discovered external icon
+- **WHEN** an external candidate is previewed
+- **THEN** the user MAY explicitly send its displayed public image URL to the Worker for direct download
+- **AND** the Worker SHALL reapply public target and redirect checks without discovering other URLs from that response
+- **AND** failure SHALL preserve the external candidate and current icon.
 
 ### Requirement: Automatic icon discovery does not mutate service data until accepted
 Dockmark SHALL separate discovery/storage from updating the service record.

@@ -38,6 +38,7 @@ export type IconCandidate = {
 
 export type IconFetchRequest = {
   url: string
+  direct?: boolean
 }
 
 export type ManagedIconDiscoveryResult = {
@@ -160,5 +161,9 @@ export function validateIconFetchRequest(input: unknown): ValidationResult<IconF
     return { ok: false, errors: ['url must be a valid URL'] }
   }
 
-  return { ok: true, value: { url: normalized } }
+  const direct = (input as Record<string, unknown>).direct
+  if (direct !== undefined && typeof direct !== 'boolean') {
+    return { ok: false, errors: ['direct must be a boolean'] }
+  }
+  return { ok: true, value: { url: normalized, ...(direct ? { direct } : {}) } }
 }

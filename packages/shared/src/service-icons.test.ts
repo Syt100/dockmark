@@ -60,6 +60,12 @@ describe('automatic service icon contracts', () => {
   })
 
   it('accepts only valid http and https fetch requests', () => {
+    const url = 'https://example.test/icon.png'
+    expect(validateIconFetchRequest({ url, direct: true })).toEqual({
+      ok: true,
+      value: { url, direct: true },
+    })
+    expect(validateIconFetchRequest({ url, direct: 'true' }).ok).toBe(false)
     expect(validateIconFetchRequest({ url: ' https://example.test/app ' })).toEqual({
       ok: true,
       value: { url: 'https://example.test/app' },

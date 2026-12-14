@@ -56,17 +56,22 @@ describe('browser service icon discovery', () => {
     })
   })
 
-  it('does not parse declared icon candidates when Content-Length already exceeds the HTML limit', async () => {
+  it('keeps early declarations but ignores links beyond the HTML budget', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
       if (String(input) === 'https://example.test/app') {
         return Promise.resolve(
-          new Response('<link rel="icon" href="/declared.png">', {
-            status: 200,
-            headers: {
-              'content-type': 'text/html',
-              'content-length': String(automaticIconLimits.maxHtmlBytes + 1),
+          new Response(
+            '<link rel="icon" href="/declared.png">' +
+              ' '.repeat(automaticIconLimits.maxHtmlBytes) +
+              '<link rel="icon" href="/late.png">',
+            {
+              status: 200,
+              headers: {
+                'content-type': 'text/html',
+                'content-length': String(automaticIconLimits.maxHtmlBytes + 1),
+              },
             },
-          }),
+          ),
         )
       }
 
@@ -88,9 +93,10 @@ describe('browser service icon discovery', () => {
       '浏览器没有找到可用的网站图标',
     )
 
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContain(
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
       'https://example.test/declared.png',
     )
-    expect(probedUrls).not.toContain('https://example.test/declared.png')
+    expect(probedUrls).toContain('https://example.test/declared.png')
+    expect(probedUrls).not.toContain('https://example.test/late.png')
   })
 })

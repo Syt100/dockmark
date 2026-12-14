@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertSafeExternalUrl,
   discoverAndStoreIcon,
-  discoverHtmlCandidates,
   discoverManifestCandidates,
   fetchSafeExternal,
   storeManagedIcon,
@@ -139,30 +138,21 @@ describe('service icon Worker boundary', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('discovers declared HTML and manifest icons relative to their documents', () => {
-    const html = `
-      <link rel="icon" href="./assets/icon-64.png" sizes="64x64" type="image/png">
-      <link rel="apple-touch-icon" href="/touch.png" sizes="180x180">
-      <link rel="manifest" href="/manifest.webmanifest">
-    `
-    const discovered = discoverHtmlCandidates(html, new URL('https://example.com/app/index.html'))
+  it('downloads only the selected image in direct mode', async () => {
+    const get = vi.fn(
+      async () =>
+        new Response('<link rel="icon" href="/other.png">', {
+          headers: { 'content-type': 'text/html' },
+        }),
+    )
+    vi.stubGlobal('fetch', get)
+    await expect(
+      discoverAndStoreIcon(createR2Mock().bucket, 'https://example.com/icon', undefined, true),
+    ).rejects.toThrow()
+    expect(get).toHaveBeenCalledTimes(1)
+  })
 
-    expect(discovered.candidates).toEqual([
-      {
-        url: 'https://example.com/app/assets/icon-64.png',
-        source: 'html-icon',
-        mimeType: 'image/png',
-        size: 64,
-      },
-      {
-        url: 'https://example.com/touch.png',
-        source: 'apple-touch-icon',
-        mimeType: undefined,
-        size: 180,
-      },
-    ])
-    expect(discovered.manifestUrls).toEqual(['https://example.com/manifest.webmanifest'])
-
+  it('resolves manifest icons relative to their document', () => {
     expect(
       discoverManifestCandidates(
         { icons: [{ src: 'icons/192.png', sizes: '192x192', type: 'image/png' }] },
@@ -190,12 +180,12 @@ describe('service icon Worker boundary', () => {
     expect(put).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects SVG and arbitrary bytes from same-origin managed storage', async () => {
+  it('rejects empty SVG from same-origin managed storage', async () => {
     const { bucket } = createR2Mock()
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
 
     await expect(storeManagedIcon(bucket, svg, 'https://example.com/icon.svg')).rejects.toThrow(
-      '仅支持 PNG、JPEG、WebP、GIF 或 ICO',
+      'SVG 无法安全转换',
     )
   })
 })

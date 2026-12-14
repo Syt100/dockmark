@@ -133,19 +133,20 @@ async function browserFetch() {
   }
 }
 
-async function serverFetch() {
-  if (!selectedSourceUrl.value) {
+async function serverFetch(direct = false) {
+  const url = direct ? candidate.value?.sourceUrl : selectedSourceUrl.value
+  if (!url) {
     error.value = '请先填写并选择一个服务地址'
     return
   }
 
   isServerFetching.value = true
-  candidate.value = null
+  if (!direct) candidate.value = null
   error.value = null
   feedback.value = null
 
   try {
-    candidate.value = await fetchServiceIcon(selectedSourceUrl.value)
+    candidate.value = await fetchServiceIcon(url, direct)
   } catch (caught) {
     error.value = iconDiscoveryError(caught, '服务端没有找到可用的网站图标')
   } finally {
@@ -233,7 +234,11 @@ function acceptCandidate() {
         <AppButton type="button" :disabled="isFetching || !selectedSourceUrl" @click="browserFetch">
           {{ isBrowserFetching ? '浏览器获取中...' : '浏览器获取' }}
         </AppButton>
-        <AppButton type="button" :disabled="isFetching || !selectedSourceUrl" @click="serverFetch">
+        <AppButton
+          type="button"
+          :disabled="isFetching || !selectedSourceUrl"
+          @click="serverFetch()"
+        >
           {{ isServerFetching ? '服务端获取中...' : '服务端获取' }}
         </AppButton>
       </div>
@@ -261,14 +266,31 @@ function acceptCandidate() {
         />
         <div class="min-w-0">
           <p class="text-sm font-medium text-[var(--dm-text)]">{{ candidateLabel }}</p>
-          <p class="mt-1 truncate text-xs text-[var(--dm-text-muted)]" :title="candidate.sourceUrl">
+          <p
+            class="mt-1 break-all text-xs text-[var(--dm-text-muted)]"
+            :title="candidate.sourceUrl"
+          >
             {{ candidate.sourceUrl }}
+          </p>
+          <p v-if="candidate.kind === 'external'" class="mt-1 text-xs text-[var(--dm-text-muted)]">
+            选择托管会将上方图片地址发送给服务端，仅适用于公开地址。
           </p>
         </div>
       </div>
-      <div class="flex shrink-0 gap-2">
-        <AppButton type="button" tone="ghost" @click="candidate = null">放弃</AppButton>
-        <AppButton type="button" tone="primary" @click="acceptCandidate">使用此图标</AppButton>
+      <div class="flex flex-wrap gap-2">
+        <AppButton
+          v-if="candidate.kind === 'external'"
+          type="button"
+          :disabled="isFetching"
+          @click="serverFetch(true)"
+          >服务端托管此图标</AppButton
+        >
+        <AppButton type="button" tone="ghost" :disabled="isFetching" @click="candidate = null"
+          >放弃</AppButton
+        >
+        <AppButton type="button" tone="primary" :disabled="isFetching" @click="acceptCandidate"
+          >使用此图标</AppButton
+        >
       </div>
     </div>
   </div>

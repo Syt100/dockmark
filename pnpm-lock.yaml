@@ -115,9 +115,18 @@ importers:
       '@dockmark/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@resvg/resvg-wasm':
+        specifier: 2.6.2
+        version: 2.6.2
+      entities:
+        specifier: 7.0.1
+        version: 7.0.1
       hono:
         specifier: ^4.13.26
         version: 4.13.26
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.11.3
@@ -836,6 +845,10 @@ packages:
 
   '@poppinss/exception@1.2.3':
     resolution: {integrity: sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw==}
+
+  '@resvg/resvg-wasm@2.6.2':
+    resolution: {integrity: sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw==}
+    engines: {node: '>= 10'}
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     resolution: {integrity: sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q==}
@@ -3026,6 +3039,8 @@ snapshots:
       supports-color: 10.2.2
 
   '@poppinss/exception@1.2.3': {}
+
+  '@resvg/resvg-wasm@2.6.2': {}
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true

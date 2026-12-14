@@ -48,6 +48,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
       c.env.AUTH_MODE === 'development' && c.env.APP_VERSION?.startsWith('pr-')
         ? (event) => console.info('icon-discovery', event)
         : undefined,
+      input.direct,
     )
     return c.json(result)
   } catch (error) {

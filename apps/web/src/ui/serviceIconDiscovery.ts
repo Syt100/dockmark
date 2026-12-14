@@ -116,9 +116,10 @@ async function fetchWithTimeout(url: string, accept: string): Promise<Response> 
 async function readBoundedBytes(
   response: Response,
   limit: number,
+  prefix = false,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
-  if (Number.isFinite(declaredLength) && declaredLength > limit) {
+  if (!prefix && Number.isFinite(declaredLength) && declaredLength > limit) {
     throw new Error(`响应内容超过 ${limit} 字节限制`)
   }
 
@@ -138,6 +139,12 @@ async function readBoundedBytes(
       if (done) break
       if (!value) continue
 
+      if (prefix && total + value.byteLength >= limit) {
+        chunks.push(value.subarray(0, limit - total))
+        total = limit
+        await reader.cancel()
+        break
+      }
       total += value.byteLength
       if (total > limit) {
         await reader.cancel()
@@ -175,16 +182,14 @@ async function readBlobCandidate(
   try {
     const response = await fetchWithTimeout(
       candidate.url,
-      'image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
+      'image/svg+xml,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
     )
     if (!response.ok) return null
 
     const blob = await readBoundedBlob(response, automaticIconLimits.maxIconBytes)
     if (blob.size <= 0) return null
 
-    if (blob.type.toLowerCase() === 'image/svg+xml') {
-      return { kind: 'external', sourceUrl: response.url || candidate.url }
-    }
+    if (!blob.type.startsWith('image/') && blob.type !== 'application/octet-stream') return null
 
     return { kind: 'blob', blob, sourceUrl: response.url || candidate.url }
   } catch {
@@ -251,13 +256,12 @@ export async function discoverIconInBrowser(
       if (contentType.startsWith('image/')) {
         const blob = await readBoundedBlob(pageResponse, automaticIconLimits.maxIconBytes)
         if (blob.size > 0) {
-          if (blob.type.toLowerCase() === 'image/svg+xml') {
-            return { kind: 'external', sourceUrl: effectiveUrl.toString() }
-          }
           return { kind: 'blob', blob, sourceUrl: effectiveUrl.toString() }
         }
       } else {
-        const html = await readBoundedText(pageResponse, automaticIconLimits.maxHtmlBytes)
+        const html = new TextDecoder().decode(
+          await readBoundedBytes(pageResponse, automaticIconLimits.maxHtmlBytes, true),
+        )
         const document = new DOMParser().parseFromString(html, 'text/html')
         const declared = declaredCandidates(document, effectiveUrl)
         candidates.push(...declared.candidates)

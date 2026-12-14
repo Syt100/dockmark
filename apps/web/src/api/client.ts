@@ -226,10 +226,10 @@ export async function deleteItem(id: string): Promise<void> {
   await request<void>(`/api/items/${id}`, { method: 'DELETE' })
 }
 
-export async function fetchServiceIcon(url: string): Promise<IconDiscoveryResult> {
+export async function fetchServiceIcon(url: string, direct = false): Promise<IconDiscoveryResult> {
   return jsonRequest<IconDiscoveryResult>('/api/icons/fetch', {
     method: 'POST',
-    body: { url },
+    body: { url, ...(direct ? { direct } : {}) },
   })
 }
 

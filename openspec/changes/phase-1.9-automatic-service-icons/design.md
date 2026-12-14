@@ -1,5 +1,11 @@
 # Design
 
+## Preview compatibility
+
+Read at most 512 KiB of HTML through Worker HTMLRewriter and stop at the end of the head. An explicit direct download sends only the displayed candidate URL with `direct: true` to the existing fetch endpoint. It performs the same URL checks at every hop and does not probe other paths. A failed download leaves the external candidate available.
+
+Rasterize bounded static SVG with a WebAssembly renderer, with no browser document, network access or host fonts. Reject active content, resource embedding and unbounded rendering features. Only store the resulting PNG. The managed key, authenticated serving and import/export formats stay unchanged.
+
 ## Discovery Model
 Automatic icon retrieval is an explicit editor action, not an automatic side effect of typing or saving a URL. The editor exposes two independent actions:
 
