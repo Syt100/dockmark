@@ -9,8 +9,10 @@ import type {
   Category,
   CategoryResponse,
   CategoryInput,
-  DockmarkExportDocument,
+  DockmarkPortableExportDocument,
   DockmarkImportMode,
+  IconDiscoveryResult,
+  IconDiscoveryResponse,
   ImportPreviewResponse,
   ImportResultResponse,
   NavResponse,
@@ -225,8 +227,37 @@ export async function deleteItem(id: string): Promise<void> {
   await request<void>(`/api/items/${id}`, { method: 'DELETE' })
 }
 
-export async function exportDockmarkData(): Promise<DockmarkExportDocument> {
-  return request<DockmarkExportDocument>('/api/import-export/export')
+export async function fetchServiceIcon(url: string, direct = false): Promise<IconDiscoveryResult> {
+  const { candidate } = await jsonRequest<IconDiscoveryResponse>('/api/icons/fetch', {
+    method: 'POST',
+    body: { url, ...(direct ? { direct } : {}) },
+  })
+  return candidate
+}
+
+export async function uploadServiceIcon(
+  blob: Blob,
+  sourceUrl: string,
+): Promise<IconDiscoveryResult> {
+  const form = new FormData()
+  form.set('file', blob, 'service-icon')
+  form.set('sourceUrl', sourceUrl)
+
+  const response = await fetch('/api/icons/upload', {
+    method: 'POST',
+    body: form,
+  })
+
+  if (!response.ok) {
+    throw await readError(response)
+  }
+
+  const { candidate }: IconDiscoveryResponse = await response.json()
+  return candidate
+}
+
+export async function exportDockmarkData(): Promise<DockmarkPortableExportDocument> {
+  return request<DockmarkPortableExportDocument>('/api/import-export/export')
 }
 
 export async function previewDockmarkImport(

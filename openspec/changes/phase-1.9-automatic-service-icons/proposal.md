@@ -8,6 +8,7 @@ Dockmark can currently render emoji/text, direct image URLs, and a primary-endpo
 - Let the user choose which service endpoint is the icon source, defaulting to the primary endpoint.
 - Discover declared favicon, apple-touch-icon, manifest, and conventional favicon candidates and choose a best candidate deterministically.
 - Persist icon bytes that Dockmark can read as content-addressed R2 assets and activate the existing `r2` service icon mode.
+- Isolate preview icon objects by pull request and remove its objects at close or merge. Keep production keys and KV unchanged.
 - Keep browser-only external icon URLs as `iconType=url` when the browser can render a candidate but cannot read its bytes because of CORS.
 - Add authenticated Worker APIs for server discovery, browser uploads, and managed icon delivery.
 - Treat Worker-side URL fetching as an SSRF-sensitive boundary with scheme, host, redirect, timeout, size, and credential restrictions.

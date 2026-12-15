@@ -20,8 +20,23 @@ Dockmark SHALL let an authenticated user explicitly discover a service icon from
 - **THEN** Dockmark SHALL preserve the icon currently present in the service form
 - **AND** it SHALL show an actionable failure state.
 
+#### Scenario: An individual candidate cannot be used
+- **WHEN** an individual download fails or the Worker rejects the image format
+- **THEN** discovery SHALL continue through remaining bounded candidates without changing modes
+- **AND** storage and authentication failures SHALL stop the operation.
+
+#### Scenario: Source site refuses the Worker request
+- **WHEN** the source endpoint returns HTTP 403 to the Worker and no fallback candidate succeeds
+- **THEN** Dockmark SHALL explain the refusal and suggest explicitly trying browser-side discovery
+- **AND** it SHALL NOT start a browser request automatically.
+
 ### Requirement: Icon discovery uses bounded deterministic candidates
 Dockmark SHALL discover site-declared icon metadata before conventional fallback paths and SHALL evaluate only a bounded set of candidates.
+
+#### Scenario: Large page declares icons early
+- **WHEN** a bounded HTML prefix contains icon links but the full response exceeds the page budget
+- **THEN** the Worker SHALL retain complete icon declarations from the head and stop at its end or the byte limit
+- **AND** it SHALL ignore apparent links inside comments and scripts.
 
 #### Scenario: Site declares icon metadata
 - **WHEN** readable HTML declares favicon, shortcut icon, apple-touch-icon, or a web manifest with icon entries
@@ -73,6 +88,21 @@ Dockmark SHALL treat server-side icon discovery as an SSRF-sensitive authenticat
 - **THEN** Dockmark SHALL NOT forward the user's Dockmark Cookie, Authorization header, session credentials, or target-site credentials
 - **AND** HTML, manifest, candidate count, icon bytes, and request duration SHALL be bounded by explicit limits.
 
+### Requirement: Preview icons are isolated by pull request
+Dockmark SHALL use a private `pr-<number>/` storage prefix for each pull request in the shared preview icon bucket.
+
+#### Scenario: Two previews use the same managed icon
+- **WHEN** previews fetch, upload, validate, serve, export or restore a managed icon
+- **THEN** each preview SHALL access only its own prefixed objects, including across revisions
+- **AND** the logical key in service records, asset URLs and backups SHALL remain unprefixed
+- **AND** production and local storage SHALL retain their existing keys.
+
+#### Scenario: A preview pull request closes or merges
+- **WHEN** an eligible pull request closes, including by merge
+- **THEN** cleanup SHALL remove all objects under its exact prefix, including abandoned candidates
+- **AND** cleanup SHALL succeed for an empty prefix and report deletion failures
+- **AND** cleanup SHALL leave other prefixes, unprefixed objects, production and KV untouched.
+
 ### Requirement: Managed service icons use private R2 storage
 Dockmark SHALL persist readable discovered icon bytes as private, content-addressed R2 assets and use the existing `r2` icon type for item references.
 
@@ -82,6 +112,11 @@ Dockmark SHALL persist readable discovered icon bytes as private, content-addres
 - **AND** it SHALL compute a SHA-256 content hash
 - **AND** it SHALL store the object under a content-addressed key such as `icons/sha256/<hash>.<extension>`
 - **AND** the service form SHALL reference the object using `iconType=r2` and the managed object key.
+
+#### Scenario: Managed storage and API boundaries
+- **WHEN** a client fetches or uploads an icon
+- **THEN** Dockmark SHALL reject unexpected input fields and embedded URL credentials, omit source URLs from object metadata and wrap the result in a named candidate field
+- **AND** creating or changing a managed reference SHALL require the object to exist before a service is written.
 
 #### Scenario: Same icon bytes are stored more than once
 - **WHEN** two discovery attempts produce identical accepted icon bytes
@@ -96,6 +131,18 @@ Dockmark SHALL persist readable discovered icon bytes as private, content-addres
 #### Scenario: Potentially active image content is received
 - **WHEN** an uploaded or fetched format could execute active same-origin content if served directly, including unsanitized SVG
 - **THEN** Dockmark SHALL reject it from managed storage or process it through a separately reviewed sanitization path before same-origin serving.
+
+#### Scenario: Static SVG is discovered or uploaded
+- **WHEN** the Worker receives a supported static SVG within the rendering limits
+- **THEN** it SHALL render it to a bounded PNG without executing scripts or loading external resources
+- **AND** only the PNG SHALL be hashed, stored, served and exported
+- **AND** invalid, active or excessive inputs SHALL be rejected without storing SVG bytes.
+
+#### Scenario: User asks to host an external icon
+- **WHEN** an external candidate is previewed or the user enters a public image URL
+- **THEN** the user MAY explicitly send its displayed public image URL to the Worker for direct download
+- **AND** the Worker SHALL reapply public target and redirect checks without discovering other URLs from that response
+- **AND** failure SHALL preserve the external candidate or entered URL and current icon.
 
 ### Requirement: Automatic icon discovery does not mutate service data until accepted
 Dockmark SHALL separate discovery/storage from updating the service record.

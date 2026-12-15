@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { IconType } from '@dockmark/shared'
+import { parseManagedIconKey, type IconType } from '@dockmark/shared'
 
 const props = withDefaults(
   defineProps<{
@@ -47,6 +47,14 @@ const faviconUrl = computed(() => {
   }
 })
 
+const managedIconUrl = computed(() => {
+  if (!parseManagedIconKey(trimmedIcon.value)) {
+    return null
+  }
+
+  return `/api/icon-assets/${trimmedIcon.value}`
+})
+
 const imageUrl = computed(() => {
   if (props.iconType === 'url') {
     return trimmedIcon.value || null
@@ -54,6 +62,10 @@ const imageUrl = computed(() => {
 
   if (props.iconType === 'favicon') {
     return faviconUrl.value
+  }
+
+  if (props.iconType === 'r2') {
+    return managedIconUrl.value
   }
 
   return null

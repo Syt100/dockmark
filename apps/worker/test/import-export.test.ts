@@ -447,7 +447,7 @@ describe('import/export API', () => {
     env.__testStore.failNextNavCacheVersionIncrement = true
     const response = await importRequest(env, 'replaceAll')
 
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(500)
     expect(env.__testStore.categories.map((category) => category.name)).toEqual(['Old'])
     expect(env.__testStore.items).toHaveLength(0)
   })

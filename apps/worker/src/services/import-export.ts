@@ -21,6 +21,7 @@ import { listCategories } from '../db/categories'
 import { listItems } from '../db/items'
 import { listTags } from '../db/tags'
 import { navCacheVersionIncrementStatement } from '../lib/cache'
+import { apiError } from '../lib/errors'
 
 type ConflictRow = {
   value: string
@@ -188,11 +189,16 @@ export async function importDocument(
   store: Store,
   mode: DockmarkImportMode,
   input: unknown,
+  beforeWrite?: (document: DockmarkExportDocument) => Promise<void>,
 ): Promise<{ imported: ImportSummary; details: ImportPlanDetails }> {
   const preview = await previewImport(store.DB, mode, input)
 
   if (!preview.ok || !preview.document) {
-    throw new Error(preview.errors.join('; ') || 'Import document is invalid')
+    throw apiError(
+      400,
+      'validation_failed',
+      preview.errors.join('; ') || 'Import document is invalid',
+    )
   }
 
   let document = preview.document
@@ -207,6 +213,7 @@ export async function importDocument(
     details = plan.details
   }
 
+  await beforeWrite?.(document)
   await store.DB.batch([
     ...(mode === 'replaceAll' ? replaceAllStatements(store.DB) : []),
     ...insertDocumentStatements(store.DB, document),

@@ -1,3 +1,4 @@
+import { parseManagedIconKey } from './service-icons'
 export const endpointKinds = [
   'public',
   'lan',
@@ -358,6 +359,14 @@ export function validateServiceItemInput(input: unknown): ValidationResult<Servi
       errors.push('icon is required when iconType is url')
     } else if (!isValidUrl(icon)) {
       errors.push('icon must be a valid URL when iconType is url')
+    }
+  }
+
+  if (iconType === 'r2') {
+    if (!icon) {
+      errors.push('icon is required when iconType is r2')
+    } else if (!parseManagedIconKey(icon)) {
+      errors.push('icon must be a managed icon key when iconType is r2')
     }
   }
 
