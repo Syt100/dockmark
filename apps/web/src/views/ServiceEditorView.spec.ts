@@ -19,6 +19,30 @@ function createTestRouter(initialPath = '/services/new') {
   return router
 }
 
+async function mountEditorWithEmptyReferences(initialPath = '/services/new') {
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+    const path = String(input)
+
+    if (path === '/api/categories') {
+      return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+    }
+
+    if (path === '/api/tags') {
+      return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+    }
+
+    return Promise.resolve(new Response('{}', { status: 404 }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const router = createTestRouter(initialPath)
+  await router.isReady()
+  const wrapper = mount(ServiceEditorView, {
+    global: { plugins: [router] },
+  })
+
+  return { router, wrapper }
+}
+
 describe('ServiceEditorView', () => {
   it('shows the create form while category and tag references are still loading', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
@@ -296,25 +320,7 @@ describe('ServiceEditorView', () => {
   })
 
   it('preserves icon view when leaving the editor', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
-      const path = String(input)
-
-      if (path === '/api/categories') {
-        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
-      }
-
-      if (path === '/api/tags') {
-        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
-      }
-
-      return Promise.resolve(new Response('{}', { status: 404 }))
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const router = createTestRouter('/services/new?view=icons')
-    await router.isReady()
-    const wrapper = mount(ServiceEditorView, {
-      global: { plugins: [router] },
-    })
+    const { router, wrapper } = await mountEditorWithEmptyReferences('/services/new?view=icons')
 
     await flushPromises()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
@@ -481,25 +487,7 @@ describe('ServiceEditorView', () => {
   })
 
   it('keeps endpoint index and icon-only remove inside each endpoint row', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
-      const path = String(input)
-
-      if (path === '/api/categories') {
-        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
-      }
-
-      if (path === '/api/tags') {
-        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
-      }
-
-      return Promise.resolve(new Response('{}', { status: 404 }))
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const router = createTestRouter()
-    await router.isReady()
-    const wrapper = mount(ServiceEditorView, {
-      global: { plugins: [router] },
-    })
+    const { wrapper } = await mountEditorWithEmptyReferences()
 
     await flushPromises()
 
