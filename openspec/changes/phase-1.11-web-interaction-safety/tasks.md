@@ -12,5 +12,6 @@
 - [x] Guard page unload while a save is in flight even without dirty form changes.
 - [x] Isolate modal siblings for editors, discard and delete confirmations, and the mobile More menu, restoring previous attributes on close.
 - [x] Close delete confirmations on route changes and close the mobile More menu when entering desktop layout.
+- [x] Unmount route-dismissed delete confirmations immediately while keeping the normal cancel exit transition.
 - [x] Add Web regression coverage for record switching, history replay, saving unload guard, and modal background isolation.
 - [x] Run Web type-check, tests, lint, Prettier, and build, then validate this OpenSpec change.

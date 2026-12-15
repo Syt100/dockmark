@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const isConfirming = ref(false)
+const skipExitTransition = ref(false)
 const confirmButton = ref<InstanceType<typeof AppButton> | null>(null)
 const modalLayer = ref<HTMLElement | null>(null)
 const route = inject(routeLocationKey, null)
@@ -45,6 +46,18 @@ async function openConfirm() {
 
 function closeConfirm() {
   isConfirming.value = false
+}
+
+function dismissOnRouteChange() {
+  if (!isConfirming.value) {
+    return
+  }
+
+  skipExitTransition.value = true
+  isConfirming.value = false
+  void nextTick(() => {
+    skipExitTransition.value = false
+  })
 }
 
 function confirm() {
@@ -81,7 +94,7 @@ watch(
   () => route?.fullPath,
   () => {
     if (isConfirming.value) {
-      closeConfirm()
+      dismissOnRouteChange()
     }
   },
 )
@@ -102,7 +115,7 @@ onBeforeUnmount(unlockBodyScroll)
       class="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4"
       @keydown.esc.stop.prevent="closeConfirm"
     >
-      <Transition name="dm-fade">
+      <Transition :css="!skipExitTransition" name="dm-fade">
         <button
           v-if="isConfirming"
           class="pointer-events-auto absolute inset-0 cursor-default bg-[var(--dm-overlay)]"
@@ -112,7 +125,7 @@ onBeforeUnmount(unlockBodyScroll)
         ></button>
       </Transition>
 
-      <Transition name="dm-panel">
+      <Transition :css="!skipExitTransition" name="dm-panel">
         <section
           v-if="isConfirming"
           class="pointer-events-auto relative grid w-[min(24rem,calc(100vw-2rem))] gap-4 rounded-[calc(var(--dm-radius-surface)+2px)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] p-5 text-left shadow-[var(--dm-shadow-elevated)]"

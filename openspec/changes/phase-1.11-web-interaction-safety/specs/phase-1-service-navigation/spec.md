@@ -69,6 +69,7 @@ Dockmark SHALL keep keyboard focus and shortcuts inside the active modal surface
 
 - **WHEN** a delete confirmation is open and browser back or forward navigation switches to another route
 - **THEN** the delete confirmation SHALL close before the destination route is shown
+- **AND** the dismissed confirmation SHALL be removed from the DOM immediately instead of running its exit transition
 - **AND** the destination editor or page SHALL remain interactive without any modal left in the `inert` state.
 
 #### Scenario: Leaving the mobile layout dismisses the More menu

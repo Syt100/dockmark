@@ -354,10 +354,11 @@ describe('CategoriesView', () => {
 
     await vi.waitFor(() => {
       expect(document.body.querySelector('[role="dialog"][aria-label="确认删除"]')).toBeNull()
-      expect((wrapper.get('#category-editor-form input').element as HTMLInputElement).value).toBe(
-        '分类 A',
-      )
-      expect(wrapper.element.hasAttribute('inert')).toBe(false)
+      const input = wrapper.get('#category-editor-form input').element as HTMLInputElement
+      expect(input.value).toBe('分类 A')
+      expect(input.closest('[inert], [aria-hidden="true"]')).toBeNull()
+      input.focus()
+      expect(document.activeElement).toBe(input)
     })
     wrapper.unmount()
   })
