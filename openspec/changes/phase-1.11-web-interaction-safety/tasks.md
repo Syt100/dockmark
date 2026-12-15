@@ -7,4 +7,9 @@
 - [x] Bind import previews to file and mode snapshots and discard stale responses.
 - [x] Allow selecting the same import file again and support drag-and-drop selection.
 - [x] Add Web regression coverage for editor safety, shortcuts, preview races, and file reselection.
+- [x] Remount nested editors when the route switches to another record.
+- [x] Replay the original history delta when discarding browser-initiated editor navigation.
+- [x] Guard page unload while a save is in flight even without dirty form changes.
+- [x] Isolate modal siblings for editors, discard and delete confirmations, and the mobile More menu, restoring previous attributes on close.
+- [x] Add Web regression coverage for record switching, history replay, saving unload guard, and modal background isolation.
 - [x] Run Web type-check, tests, lint, Prettier, and build, then validate this OpenSpec change.

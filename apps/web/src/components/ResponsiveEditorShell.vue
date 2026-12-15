@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 
+import { useModalIsolation } from '../composables/modalIsolation'
 import AppButton from './AppButton.vue'
 import AppIcon from './AppIcon.vue'
 import AppIconButton from './AppIconButton.vue'
@@ -36,6 +37,7 @@ const FOCUSABLE_SELECTOR = [
 ].join(',')
 
 const router = useRouter()
+const editorRoot = ref<HTMLElement | null>(null)
 const dialog = ref<HTMLElement | null>(null)
 const confirmDialog = ref<HTMLElement | null>(null)
 const previouslyFocused = ref<Element | null>(null)
@@ -44,14 +46,20 @@ const isVisible = ref(true)
 const isClosing = ref(false)
 const isConfirmingClose = ref(false)
 const isDesktopLayout = ref(isDesktopEditor())
+useModalIsolation(() => true, editorRoot)
 
 let mediaQuery: MediaQueryList | null = null
 let originalBodyOverflow = ''
 let isBodyLocked = false
 let allowNavigation = false
 let removeNavigationGuard: (() => void) | null = null
+let removeNavigationTracker: (() => void) | null = null
+let removePendingAfterEach: (() => void) | null = null
+let committedHistoryPosition: number | null = null
+let navHistoryDelta = 0
 let pendingTarget: RouteLocationRaw = props.backTo
 let confirmTarget: RouteLocationRaw = props.backTo
+let confirmHistoryDelta = 0
 let closeFallbackTimer: number | null = null
 
 function getDesktopMediaQuery() {
@@ -133,8 +141,55 @@ function trapFocus(event: KeyboardEvent, container: HTMLElement | null) {
   }
 }
 
-async function navigateTo(target: RouteLocationRaw) {
+function readHistoryPosition() {
+  if (typeof window === 'undefined') {
+    return null
+  }
+
+  const state = window.history.state as { position?: unknown } | null
+
+  return typeof state?.position === 'number' && Number.isFinite(state.position)
+    ? state.position
+    : null
+}
+
+async function navigateTo(target: RouteLocationRaw, historyDelta = 0): Promise<unknown> {
   allowNavigation = true
+
+  if (historyDelta !== 0) {
+    return await new Promise<unknown>((resolve) => {
+      let settled = false
+      let fallbackTimer: number | null = null
+
+      const finish = (failure?: unknown) => {
+        if (settled) {
+          return
+        }
+
+        settled = true
+        if (fallbackTimer !== null) {
+          window.clearTimeout(fallbackTimer)
+        }
+        removePendingAfterEach?.()
+        removePendingAfterEach = null
+        allowNavigation = false
+        resolve(failure)
+      }
+
+      removePendingAfterEach?.()
+      removePendingAfterEach = router.afterEach((_to, _from, failure) => finish(failure))
+      fallbackTimer = window.setTimeout(
+        () => finish(new Error('editor close navigation timeout')),
+        1500,
+      )
+
+      try {
+        router.go(historyDelta)
+      } catch {
+        finish()
+      }
+    })
+  }
 
   try {
     return await router.push(target)
@@ -143,17 +198,19 @@ async function navigateTo(target: RouteLocationRaw) {
   }
 }
 
-function performClose(target: RouteLocationRaw = props.backTo) {
+function performClose(target: RouteLocationRaw = props.backTo, historyDelta = 0) {
   if (isClosing.value) {
     return
   }
 
+  pendingTarget = target
+  navHistoryDelta = historyDelta
+
   if (!isDesktopLayout.value) {
-    void navigateTo(target)
+    void navigateTo(target, historyDelta)
     return
   }
 
-  pendingTarget = target
   isClosing.value = true
   isVisible.value = false
   closeFallbackTimer = window.setTimeout(() => {
@@ -161,7 +218,7 @@ function performClose(target: RouteLocationRaw = props.backTo) {
   }, 260)
 }
 
-function close(target: RouteLocationRaw = props.backTo, force = false) {
+function close(target: RouteLocationRaw = props.backTo, force = false, historyDelta = 0) {
   if (isClosing.value || isConfirmingClose.value) {
     return
   }
@@ -172,6 +229,7 @@ function close(target: RouteLocationRaw = props.backTo, force = false) {
 
   if (props.dirty && !force) {
     confirmTarget = target
+    confirmHistoryDelta = historyDelta
     const active = document.activeElement
     closeTrigger.value = active instanceof HTMLElement ? active : null
     isConfirmingClose.value = true
@@ -182,7 +240,7 @@ function close(target: RouteLocationRaw = props.backTo, force = false) {
     return
   }
 
-  performClose(target)
+  performClose(target, historyDelta)
 }
 
 function cancelCloseConfirm() {
@@ -191,6 +249,7 @@ function cancelCloseConfirm() {
   }
 
   isConfirmingClose.value = false
+  confirmHistoryDelta = 0
   const trigger = closeTrigger.value
   closeTrigger.value = null
 
@@ -212,9 +271,11 @@ function confirmClose() {
   }
 
   const target = confirmTarget
+  const historyDelta = confirmHistoryDelta
   isConfirmingClose.value = false
+  confirmHistoryDelta = 0
   closeTrigger.value = null
-  performClose(target)
+  performClose(target, historyDelta)
 }
 
 async function finishClose() {
@@ -224,7 +285,8 @@ async function finishClose() {
 
   isClosing.value = false
   clearCloseFallback()
-  const failure = await navigateTo(pendingTarget)
+  const failure = await navigateTo(pendingTarget, navHistoryDelta)
+  navHistoryDelta = 0
 
   if (failure) {
     isVisible.value = true
@@ -284,7 +346,7 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 function handleBeforeUnload(event: BeforeUnloadEvent) {
-  if (!props.dirty || props.saving) {
+  if (isClosing.value || (!props.dirty && !props.saving)) {
     return
   }
 
@@ -294,6 +356,8 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 
 function registerNavigationGuard() {
   removeNavigationGuard?.()
+  removeNavigationTracker?.()
+  committedHistoryPosition = readHistoryPosition()
   removeNavigationGuard = router.beforeEach((to) => {
     if (allowNavigation || isClosing.value) {
       return true
@@ -307,8 +371,19 @@ function registerNavigationGuard() {
       return true
     }
 
-    close(to.fullPath)
+    const historyPosition = readHistoryPosition()
+    const historyDelta =
+      committedHistoryPosition !== null && historyPosition !== null
+        ? historyPosition - committedHistoryPosition
+        : 0
+
+    close(to.fullPath, false, historyDelta)
     return false
+  })
+  removeNavigationTracker = router.afterEach((_to, _from, failure) => {
+    if (!failure) {
+      committedHistoryPosition = readHistoryPosition()
+    }
   })
 }
 
@@ -327,8 +402,12 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   clearCloseFallback()
+  removePendingAfterEach?.()
+  removePendingAfterEach = null
   removeNavigationGuard?.()
   removeNavigationGuard = null
+  removeNavigationTracker?.()
+  removeNavigationTracker = null
   mediaQuery?.removeEventListener('change', handleMediaChange)
   document.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('beforeunload', handleBeforeUnload)
@@ -341,7 +420,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
+  <div ref="editorRoot">
     <div
       v-if="!isDesktopLayout"
       :aria-hidden="isConfirmingClose ? 'true' : undefined"

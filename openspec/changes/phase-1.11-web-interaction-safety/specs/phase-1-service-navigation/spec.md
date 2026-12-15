@@ -20,11 +20,28 @@ Dockmark SHALL protect unsaved editor changes and prevent leaving an editor whil
 - **AND** a successful save SHALL still finish and navigate to its saved destination with any view query preserved
 - **AND** a failed save SHALL keep the editor open with an error and no successful navigation.
 
+#### Scenario: Saving also guards page unload
+
+- **WHEN** the page is about to unload while an editor has unsaved changes or a save request is in progress
+- **THEN** Dockmark SHALL request the browser's leave confirmation even if the form has no unsaved changes.
+
+#### Scenario: Discarding browser navigation replays the original intent
+
+- **WHEN** a dirty editor navigation originates from browser back or forward and the user chooses to discard
+- **THEN** Dockmark SHALL return to that history target by replaying the original history delta instead of pushing a new history entry
+- **AND** the editor SHALL close on the target route.
+
 #### Scenario: Only the active editor layout is mounted
 
 - **WHEN** a service, category, or tag editor is displayed on desktop or mobile
 - **THEN** only the active responsive layout SHALL be mounted
 - **AND** its form and submit controls SHALL reference one form element and one set of control IDs.
+
+#### Scenario: Editing another record remounts the editor
+
+- **WHEN** the route switches from one service, category, or tag editor record to another record for the same editor component
+- **THEN** Dockmark SHALL remount that editor so it loads the target record and does not submit the previous record
+- **AND** one editor form route view SHALL be rendered for the active record.
 
 ### Requirement: Modal-safe shortcuts and background isolation
 
@@ -40,6 +57,13 @@ Dockmark SHALL keep keyboard focus and shortcuts inside the active modal surface
 
 - **WHEN** the `/` shortcut is pressed and the shortcut owner's search input is inside an inert or `aria-hidden` region
 - **THEN** the shortcut SHALL NOT prevent the key event or move focus to that input.
+
+#### Scenario: Confirmation dialog isolates the page beneath it
+
+- **WHEN** an editor, the editor's discard confirmation, a delete confirmation, or the mobile More menu is open
+- **THEN** every surface outside its active modal layer SHALL be inert and hidden from assistive technology
+- **AND** the active modal layer SHALL remain interactive and focusable
+- **AND** closing the modal SHALL restore the prior `inert` and `aria-hidden` attributes.
 
 ### Requirement: Service address copy feedback
 

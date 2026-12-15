@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
+import { useModalIsolation } from '../composables/modalIsolation'
 import AppButton from './AppButton.vue'
 import AppIcon from './AppIcon.vue'
 
@@ -29,7 +30,9 @@ const emit = defineEmits<{
 
 const isConfirming = ref(false)
 const confirmButton = ref<InstanceType<typeof AppButton> | null>(null)
+const modalLayer = ref<HTMLElement | null>(null)
 let originalBodyOverflow = ''
+useModalIsolation(() => isConfirming.value, modalLayer)
 
 async function openConfirm() {
   isConfirming.value = true
@@ -84,6 +87,7 @@ onBeforeUnmount(unlockBodyScroll)
 
   <Teleport to="body">
     <div
+      ref="modalLayer"
       class="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4"
       @keydown.esc.stop.prevent="closeConfirm"
     >

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ConfirmAction from './ConfirmAction.vue'
 
@@ -33,5 +33,29 @@ describe('ConfirmAction', () => {
     expect(wrapper.emitted('confirm')).toHaveLength(1)
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.body.style.overflow).toBe('')
+  })
+
+  it('makes the rest of the page inert while confirming and restores it afterwards', async () => {
+    const background = document.createElement('div')
+    background.id = 'page-background'
+    background.innerHTML = '<button type="button">页面操作</button>'
+    document.body.appendChild(background)
+    const wrapper = mount(ConfirmAction, {
+      props: {
+        message: '确认删除服务？',
+      },
+    })
+
+    await wrapper.get('button').trigger('click')
+    await vi.waitFor(() => expect(background.hasAttribute('inert')).toBe(true))
+    expect(background.getAttribute('aria-hidden')).toBe('true')
+
+    const confirmButton = [...document.body.querySelectorAll('button')].find(
+      (button) => button.textContent === '确认删除',
+    )
+    confirmButton?.click()
+    await vi.waitFor(() => expect(background.hasAttribute('inert')).toBe(false))
+    expect(background.getAttribute('aria-hidden')).toBeNull()
+    wrapper.unmount()
   })
 })

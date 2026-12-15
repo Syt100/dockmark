@@ -37,6 +37,7 @@ describe('ResponsiveEditorShell', () => {
   afterEach(() => {
     window.matchMedia = originalMatchMedia
     document.body.style.overflow = ''
+    window.history.replaceState(null, '')
   })
 
   it('closes the desktop dialog through its leave state before returning to the parent route', async () => {
@@ -308,6 +309,90 @@ describe('ResponsiveEditorShell', () => {
     await new Promise((resolve) => window.setTimeout(resolve, 300))
 
     expect(router.currentRoute.value.path).toBe('/services')
+    wrapper.unmount()
+  })
+
+  it('protects a save in flight from page unload even when the form has no unsaved changes', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+        saving: true,
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<input value="saved value" />',
+      },
+    })
+
+    await nextTick()
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('replays the original history delta instead of pushing a new entry when discarding changes', async () => {
+    window.history.replaceState({ position: 2 }, '')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/services', component: { template: '<div>services</div>' } },
+        {
+          path: '/services/new',
+          component: ResponsiveEditorShell,
+          props: { title: '编辑服务', backTo: '/services' },
+        },
+      ],
+    })
+    await router.push('/services')
+    await router.push('/services/new')
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+        dirty: true,
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<input value="changed" />',
+      },
+    })
+    await nextTick()
+
+    window.history.replaceState({ position: 1 }, '')
+    await router.push('/services')
+    await nextTick()
+
+    const discard = wrapper
+      .get('[role="alertdialog"]')
+      .findAll('button')
+      .find((button) => button.text().includes('放弃并离开'))!
+    const pushSpy = vi.spyOn(router, 'push')
+    const goSpy = vi.spyOn(router, 'go')
+
+    await discard.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/services'), {
+      timeout: 2000,
+    })
+
+    expect(goSpy).toHaveBeenCalledWith(-1)
+    expect(pushSpy).not.toHaveBeenCalled()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+
+    pushSpy.mockRestore()
+    goSpy.mockRestore()
     wrapper.unmount()
   })
 })

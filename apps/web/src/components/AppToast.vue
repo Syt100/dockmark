@@ -11,6 +11,7 @@ const { toast, dismissToast } = useToast()
     <div
       aria-live="polite"
       class="pointer-events-none fixed inset-x-4 bottom-[calc(var(--dm-bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] z-[60] flex justify-center lg:inset-x-auto lg:bottom-6 lg:right-6 lg:justify-end"
+      data-app-toast-layer
     >
       <Transition name="dm-toast">
         <div
