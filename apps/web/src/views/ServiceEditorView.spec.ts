@@ -479,4 +479,70 @@ describe('ServiceEditorView', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
   })
+
+  it('groups endpoint primary and remove actions in one action row', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      const path = String(input)
+
+      if (path === '/api/categories') {
+        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/tags') {
+        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createTestRouter()
+    await router.isReady()
+    const wrapper = mount(ServiceEditorView, {
+      global: { plugins: [router] },
+    })
+
+    await flushPromises()
+
+    const firstRow = wrapper.get('[data-endpoint-row]')
+    expect(firstRow.get('[data-endpoint-actions]').findAll('input[type="radio"]')).toHaveLength(1)
+    expect(firstRow.findAll('button').some((button) => button.text().trim() === '移除')).toBe(false)
+
+    const addLan = wrapper.findAll('button').find((button) => button.text().includes('内网'))
+    expect(addLan).toBeDefined()
+    await addLan!.trigger('click')
+    await nextTick()
+
+    const rows = wrapper.findAll('[data-endpoint-row]')
+    expect(rows).toHaveLength(2)
+    const actionRows = rows.map((row) => row.get('[data-endpoint-actions]'))
+    for (const actions of actionRows) {
+      expect(actions.findAll('input[type="radio"]')).toHaveLength(1)
+      expect(actions.findAll('button').some((button) => button.text().trim() === '移除')).toBe(true)
+    }
+
+    const radios = wrapper.findAll('input[type="radio"]')
+    expect((radios[0]!.element as HTMLInputElement).checked).toBe(true)
+    expect((radios[1]!.element as HTMLInputElement).checked).toBe(false)
+    await radios[1]!.setValue(true)
+    const updatedRadios = wrapper.findAll('input[type="radio"]')
+    expect((updatedRadios[0]!.element as HTMLInputElement).checked).toBe(false)
+    expect((updatedRadios[1]!.element as HTMLInputElement).checked).toBe(true)
+
+    const removeSecond = wrapper
+      .findAll('[data-endpoint-row]')[1]!
+      .findAll('button')
+      .find((button) => button.text().trim() === '移除')
+    expect(removeSecond).toBeDefined()
+    await removeSecond!.trigger('click')
+    await nextTick()
+
+    const remainingRows = wrapper.findAll('[data-endpoint-row]')
+    expect(remainingRows).toHaveLength(1)
+    expect((remainingRows[0]!.get('input[type="radio"]').element as HTMLInputElement).checked).toBe(
+      true,
+    )
+
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
 })

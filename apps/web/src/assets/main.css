@@ -407,6 +407,41 @@ main.dm-page-enter {
   box-shadow: var(--dm-shadow-surface);
 }
 
+.dm-editor-section {
+  display: grid;
+  gap: var(--dm-form-gap);
+}
+
+.dm-editor-form .dm-control {
+  border-color: transparent;
+  background: var(--dm-surface-muted);
+  box-shadow: none;
+}
+
+.dm-editor-form .dm-control:focus,
+.dm-editor-form .dm-control:focus-visible {
+  border-color: var(--dm-focus);
+  background: var(--dm-surface);
+  box-shadow: 0 0 0 3px var(--dm-focus-ring);
+}
+
+.dm-editor-form .dm-editor-group {
+  border-radius: var(--dm-radius-surface);
+  background: var(--dm-surface-muted);
+  padding: 0.875rem;
+}
+
+.dm-editor-form .dm-editor-group .dm-control {
+  background: var(--dm-surface);
+}
+
+@media (max-width: 767px) {
+  .dm-editor-form .dm-control,
+  .dm-editor-form .dm-editor-group .dm-control {
+    background: var(--dm-surface);
+  }
+}
+
 .dm-link {
   color: var(--dm-primary);
   font-weight: 500;

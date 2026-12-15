@@ -232,9 +232,7 @@ function acceptCandidate() {
       >
     </div>
 
-    <div
-      class="rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface-muted)] p-3"
-    >
+    <div class="dm-editor-group grid gap-3">
       <div class="grid gap-2 sm:grid-cols-[minmax(10rem,1fr)_auto_auto] sm:items-end">
         <label class="grid gap-1 text-sm">
           <span class="dm-label">自动获取来源</span>
@@ -264,7 +262,7 @@ function acceptCandidate() {
           {{ isServerFetching ? '服务端获取中...' : '服务端获取' }}
         </AppButton>
       </div>
-      <p class="mt-2 text-xs leading-5 text-[var(--dm-text-subtle)]">
+      <p class="text-xs leading-5 text-[var(--dm-text-subtle)]">
         浏览器获取适合当前设备可访问的地址；服务端获取仅允许公网 HTTP(S)
         地址。两种方式不会自动互相切换。
       </p>
@@ -275,7 +273,7 @@ function acceptCandidate() {
 
     <div
       v-if="candidate"
-      class="flex flex-col gap-3 rounded-[var(--dm-radius-surface)] border border-[var(--dm-primary)] bg-[var(--dm-primary-soft)] p-3 sm:flex-row sm:items-center sm:justify-between"
+      class="flex flex-col gap-3 rounded-[var(--dm-radius-surface)] bg-[var(--dm-primary-soft)] p-3 sm:flex-row sm:items-center sm:justify-between"
       data-icon-candidate
     >
       <div class="flex min-w-0 items-center gap-3">
