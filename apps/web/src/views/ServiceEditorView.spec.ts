@@ -480,7 +480,7 @@ describe('ServiceEditorView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('groups endpoint primary and remove actions in one action row', async () => {
+  it('keeps endpoint index and icon-only remove inside each endpoint row', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
       const path = String(input)
 
@@ -504,8 +504,10 @@ describe('ServiceEditorView', () => {
     await flushPromises()
 
     const firstRow = wrapper.get('[data-endpoint-row]')
-    expect(firstRow.get('[data-endpoint-actions]').findAll('input[type="radio"]')).toHaveLength(1)
-    expect(firstRow.findAll('button').some((button) => button.text().trim() === '移除')).toBe(false)
+    expect(firstRow.element.firstElementChild?.hasAttribute('data-endpoint-index')).toBe(true)
+    expect(firstRow.get('[data-endpoint-index]').text()).toBe('1')
+    expect(firstRow.get('[data-endpoint-primary]').findAll('input[type="radio"]')).toHaveLength(1)
+    expect(firstRow.find('[data-endpoint-remove]').exists()).toBe(false)
 
     const addLan = wrapper.findAll('button').find((button) => button.text().includes('内网'))
     expect(addLan).toBeDefined()
@@ -514,10 +516,14 @@ describe('ServiceEditorView', () => {
 
     const rows = wrapper.findAll('[data-endpoint-row]')
     expect(rows).toHaveLength(2)
-    const actionRows = rows.map((row) => row.get('[data-endpoint-actions]'))
-    for (const actions of actionRows) {
-      expect(actions.findAll('input[type="radio"]')).toHaveLength(1)
-      expect(actions.findAll('button').some((button) => button.text().trim() === '移除')).toBe(true)
+    for (const [rowIndex, row] of rows.entries()) {
+      expect(row.element.firstElementChild?.hasAttribute('data-endpoint-index')).toBe(true)
+      expect(row.get('[data-endpoint-index]').text()).toBe(String(rowIndex + 1))
+      expect(row.get('[data-endpoint-primary]').findAll('input[type="radio"]')).toHaveLength(1)
+      const removeButton = row.get('[data-endpoint-remove]')
+      expect(removeButton.text().trim()).toBe('')
+      expect(removeButton.attributes('aria-label')).toBe(`移除地址 ${rowIndex + 1}`)
+      expect(row.findAll('button')).toHaveLength(1)
     }
 
     const radios = wrapper.findAll('input[type="radio"]')
@@ -528,12 +534,8 @@ describe('ServiceEditorView', () => {
     expect((updatedRadios[0]!.element as HTMLInputElement).checked).toBe(false)
     expect((updatedRadios[1]!.element as HTMLInputElement).checked).toBe(true)
 
-    const removeSecond = wrapper
-      .findAll('[data-endpoint-row]')[1]!
-      .findAll('button')
-      .find((button) => button.text().trim() === '移除')
-    expect(removeSecond).toBeDefined()
-    await removeSecond!.trigger('click')
+    const removeSecond = wrapper.findAll('[data-endpoint-row]')[1]!.get('[data-endpoint-remove]')
+    await removeSecond.trigger('click')
     await nextTick()
 
     const remainingRows = wrapper.findAll('[data-endpoint-row]')

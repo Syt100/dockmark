@@ -305,70 +305,67 @@ onMounted(load)
               <div
                 v-for="(endpoint, index) in form.endpoints"
                 :key="index"
-                class="dm-editor-group grid gap-3"
+                class="dm-editor-group grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-3 md:grid-cols-[1.75rem_minmax(4.5rem,1fr)_minmax(8rem,2fr)_minmax(5rem,1fr)_auto_auto]"
                 data-endpoint-row
               >
-                <div
-                  class="grid gap-3 md:grid-cols-[minmax(7.5rem,1fr)_minmax(13rem,2fr)_minmax(7.5rem,1fr)]"
+                <span
+                  aria-hidden="true"
+                  class="col-start-1 row-start-4 inline-flex h-7 min-w-7 items-center justify-center justify-self-start self-center rounded-full bg-[var(--dm-surface)] px-1.5 text-xs font-semibold text-[var(--dm-text-muted)] md:col-start-1 md:row-start-1 md:h-[2.625rem] md:min-w-0 md:justify-self-stretch md:self-end md:bg-transparent md:px-0 md:text-sm"
+                  data-endpoint-index
                 >
-                  <label class="grid gap-1 text-sm">
-                    <span class="dm-label">名称</span>
-                    <AppInput v-model="endpoint.label" required />
-                  </label>
-                  <label class="grid gap-1 text-sm">
-                    <span class="dm-label">URL</span>
-                    <AppInput v-model="endpoint.url" placeholder="https://..." required />
-                  </label>
-                  <label class="grid gap-1 text-sm">
-                    <span class="dm-label">类型</span>
-                    <AppSelect v-model="endpoint.kind">
-                      <option v-for="kind in endpointKinds" :key="kind" :value="kind">
-                        {{ endpointKindLabels[kind] }}
-                      </option>
-                    </AppSelect>
-                  </label>
-                </div>
-                <div
-                  class="flex flex-wrap items-center justify-between gap-2"
-                  data-endpoint-actions
+                  {{ index + 1 }}
+                </span>
+                <label
+                  class="col-span-3 col-start-1 row-start-1 grid gap-1 text-sm md:col-span-1 md:col-start-2 md:row-start-1"
                 >
-                  <div class="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      class="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[var(--dm-surface)] px-1.5 text-xs font-semibold text-[var(--dm-text-muted)]"
-                    >
-                      {{ index + 1 }}
-                    </span>
-                    <label
-                      :class="[
-                        'inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-medium transition-colors',
-                        endpoint.isPrimary
-                          ? 'bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]'
-                          : 'text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface)] hover:text-[var(--dm-text)]',
-                      ]"
-                    >
-                      <input
-                        class="h-4 w-4 accent-[var(--dm-primary)]"
-                        :checked="endpoint.isPrimary"
-                        type="radio"
-                        name="primaryEndpoint"
-                        @change="setPrimary(index)"
-                      />
-                      主地址
-                    </label>
-                  </div>
-                  <AppButton
-                    v-if="form.endpoints.length > 1"
-                    class="ml-auto"
-                    size="sm"
-                    tone="ghost"
-                    type="button"
-                    @click="removeEndpoint(index)"
-                  >
-                    <AppIcon class="mr-1 h-3.5 w-3.5" name="trash" />
-                    移除
-                  </AppButton>
-                </div>
+                  <span class="dm-label">名称</span>
+                  <AppInput v-model="endpoint.label" required />
+                </label>
+                <label
+                  class="col-span-3 col-start-1 row-start-2 grid gap-1 text-sm md:col-span-1 md:col-start-3 md:row-start-1"
+                >
+                  <span class="dm-label">URL</span>
+                  <AppInput v-model="endpoint.url" placeholder="https://..." required />
+                </label>
+                <label
+                  class="col-span-3 col-start-1 row-start-3 grid gap-1 text-sm md:col-span-1 md:col-start-4 md:row-start-1"
+                >
+                  <span class="dm-label">类型</span>
+                  <AppSelect v-model="endpoint.kind">
+                    <option v-for="kind in endpointKinds" :key="kind" :value="kind">
+                      {{ endpointKindLabels[kind] }}
+                    </option>
+                  </AppSelect>
+                </label>
+                <label
+                  :class="[
+                    'col-start-2 row-start-4 inline-flex min-h-9 cursor-pointer items-center gap-2 justify-self-start whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors md:col-start-5 md:row-start-1 md:h-[2.625rem] md:text-sm',
+                    endpoint.isPrimary
+                      ? 'bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]'
+                      : 'text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface)] hover:text-[var(--dm-text)]',
+                  ]"
+                  data-endpoint-primary
+                >
+                  <input
+                    class="h-4 w-4 accent-[var(--dm-primary)]"
+                    :checked="endpoint.isPrimary"
+                    type="radio"
+                    name="primaryEndpoint"
+                    @change="setPrimary(index)"
+                  />
+                  主地址
+                </label>
+                <button
+                  v-if="form.endpoints.length > 1"
+                  :aria-label="`移除地址 ${index + 1}`"
+                  class="col-start-3 row-start-4 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-full text-[var(--dm-text-muted)] transition-colors hover:bg-[var(--dm-surface)] hover:text-[var(--dm-danger)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)] md:col-start-6 md:row-start-1 md:h-[2.625rem] md:w-[2.625rem] md:rounded-[var(--dm-radius-control)]"
+                  data-endpoint-remove
+                  title="移除地址"
+                  type="button"
+                  @click="removeEndpoint(index)"
+                >
+                  <AppIcon class="h-4 w-4" name="trash" />
+                </button>
               </div>
             </TransitionGroup>
           </section>
