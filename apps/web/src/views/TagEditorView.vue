@@ -76,6 +76,7 @@ onMounted(load)
 <template>
   <ResponsiveEditorShell
     :dirty="isDirty"
+    :saving="isSaving"
     :title="isEditing ? '编辑标签' : '新建标签'"
     back-to="/tags"
   >
@@ -108,7 +109,9 @@ onMounted(load)
         v-if="!isLoadingVisible"
         class="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-end"
       >
-        <AppButton class="w-full sm:w-auto" type="button" @click="close()">取消</AppButton>
+        <AppButton class="w-full sm:w-auto" :disabled="isSaving" type="button" @click="close()">
+          取消
+        </AppButton>
         <AppButton
           class="w-full sm:w-auto"
           form="tag-editor-form"

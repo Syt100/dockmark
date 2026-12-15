@@ -62,7 +62,11 @@ watch(
 
 <template>
   <main class="dm-page-grid">
-    <div :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'">
+    <div
+      :aria-hidden="hasEditor ? 'true' : undefined"
+      :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'"
+      :inert="hasEditor ? 'true' : undefined"
+    >
       <PageHeader title="标签" description="用标签补充分组维度，便于搜索服务用途、位置和访问方式。">
         <template #actions>
           <RefreshIndicator :active="isRefreshing" />

@@ -75,4 +75,55 @@ describe('SearchInput', () => {
     otherInput.remove()
     wrapper.unmount()
   })
+
+  it('ignores "/" while a modal dialog is open', async () => {
+    const wrapper = mount(SearchInput, {
+      attachTo: document.body,
+      props: {
+        modelValue: '',
+        label: '搜索服务',
+        placeholder: '服务、URL 或标签',
+        shortcut: true,
+      },
+    })
+    const input = wrapper.get('input')
+    const modal = document.createElement('div')
+    modal.setAttribute('role', 'dialog')
+    modal.setAttribute('aria-modal', 'true')
+    document.body.appendChild(modal)
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '/' }),
+    )
+    expect(document.activeElement).not.toBe(input.element)
+
+    modal.remove()
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '/' }),
+    )
+    expect(document.activeElement).toBe(input.element)
+    wrapper.unmount()
+  })
+
+  it('ignores "/" when the search input is inside an inert background', async () => {
+    const wrapper = mount(SearchInput, {
+      attachTo: document.body,
+      props: {
+        modelValue: '',
+        label: '搜索服务',
+        placeholder: '服务、URL 或标签',
+        shortcut: true,
+      },
+    })
+    const input = wrapper.get('input')
+    wrapper.element.setAttribute('inert', '')
+    wrapper.element.setAttribute('aria-hidden', 'true')
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '/' }),
+    )
+
+    expect(document.activeElement).not.toBe(input.element)
+    wrapper.unmount()
+  })
 })

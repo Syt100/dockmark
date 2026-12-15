@@ -49,8 +49,21 @@ function handleShortcut(event: KeyboardEvent) {
     return
   }
 
+  if (
+    document.querySelector(
+      '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog[open]',
+    )
+  ) {
+    return
+  }
+
+  const input = inputElement.value
+  if (!input || input.closest('[inert], [aria-hidden="true"]')) {
+    return
+  }
+
   event.preventDefault()
-  inputElement.value?.focus()
+  input.focus()
 }
 
 onMounted(() => window.addEventListener('keydown', handleShortcut))

@@ -71,7 +71,11 @@ watch(
 
 <template>
   <main class="dm-page-grid">
-    <div :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'">
+    <div
+      :aria-hidden="hasEditor ? 'true' : undefined"
+      :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'"
+      :inert="hasEditor ? 'true' : undefined"
+    >
       <PageHeader title="分类" description="用分类组织首页服务入口，排序值越小越靠前。">
         <template #actions>
           <RefreshIndicator :active="isRefreshing" />

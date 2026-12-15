@@ -309,7 +309,11 @@ watch(
 
 <template>
   <main class="dm-page-grid">
-    <div :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'">
+    <div
+      :aria-hidden="hasEditor ? 'true' : undefined"
+      :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'"
+      :inert="hasEditor ? 'true' : undefined"
+    >
       <section class="grid gap-4">
         <PageHeader title="服务" description="用卡片、图标或列表方式快速打开并管理服务。">
           <template #actions>

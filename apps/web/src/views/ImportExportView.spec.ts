@@ -1,4 +1,4 @@
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ImportExportView from './ImportExportView.vue'
@@ -423,5 +423,102 @@ describe('ImportExportView', () => {
       expect(wrapper.text()).toContain('服务 Immich 的凭据提示可能包含敏感内容')
       expect(wrapper.text()).toContain('跳过冲突并导入')
     })
+  })
+
+  it('ignores a preview response that finishes after another file is selected', async () => {
+    let resolvePreview!: (response: Response) => void
+    const pendingPreview = new Promise<Response>((resolve) => {
+      resolvePreview = resolve
+    })
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => pendingPreview)
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"marker":"A"}')],
+      configurable: true,
+    })
+    await input.trigger('change')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已选择：dockmark.json'))
+    await getButton(wrapper, '预检').trigger('click')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    await wrapper.get('[data-import-dropzone]').trigger('drop', {
+      dataTransfer: { files: [createFile('{"marker":"B"}')] },
+    })
+    await flushPromises()
+    resolvePreview(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: 'additive',
+          summary: { categories: 1, tags: 0, items: 1, endpoints: 0 },
+          issues: [],
+          errors: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('预检通过')
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === '确认导入')).toBe(
+      false,
+    )
+  })
+
+  it('clears a preview when the import mode changes', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+      jsonResponse({
+        ok: true,
+        mode: 'additive',
+        summary: { categories: 1, tags: 0, items: 1, endpoints: 0 },
+        issues: [],
+        errors: [],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"schemaVersion":1}')],
+      configurable: true,
+    })
+    await input.trigger('change')
+    await getButton(wrapper, '预检').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('预检通过'))
+
+    await wrapper.get('input[type="radio"][value="additiveSkipConflicts"]').setValue()
+
+    expect(wrapper.text()).not.toContain('预检通过')
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === '确认导入')).toBe(
+      false,
+    )
+  })
+
+  it('clears the native file input after reading a file', async () => {
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"schemaVersion":1}')],
+      configurable: true,
+    })
+    let currentValue = 'C:\\fakepath\\dockmark.json'
+    const setValue = vi.fn<(next: string) => void>((next) => {
+      currentValue = next
+    })
+    Object.defineProperty(input.element, 'value', {
+      configurable: true,
+      get: () => currentValue,
+      set: setValue,
+    })
+
+    await input.trigger('change')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已选择：dockmark.json'))
+
+    expect(setValue).toHaveBeenCalledWith('')
+    expect(currentValue).toBe('')
   })
 })

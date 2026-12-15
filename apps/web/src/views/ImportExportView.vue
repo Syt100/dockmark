@@ -47,6 +47,13 @@ const mode = ref<DockmarkImportMode>('additive')
 const document = ref<unknown>(null)
 const fileName = ref('')
 const preview = ref<ImportPreviewResponse | null>(null)
+const previewSnapshot = ref<{
+  document: unknown
+  mode: DockmarkImportMode
+  fileVersion: number
+  preview: ImportPreviewResponse
+} | null>(null)
+const fileVersion = ref(0)
 const error = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const resultDetails = ref<ImportPreviewResponse['details'] | null>(null)
@@ -56,10 +63,24 @@ const isImporting = ref(false)
 const isDragging = ref(false)
 const replaceAllConfirmation = ref('')
 let dragDepth = 0
+let previewRequestId = 0
+
+const previewIsCurrent = computed(() => {
+  const snapshot = previewSnapshot.value
+
+  return (
+    snapshot !== null &&
+    preview.value === snapshot.preview &&
+    document.value === snapshot.document &&
+    mode.value === snapshot.mode &&
+    fileVersion.value === snapshot.fileVersion
+  )
+})
 
 const canImport = computed(
   () =>
     document.value !== null &&
+    previewIsCurrent.value &&
     preview.value?.ok === true &&
     !isImporting.value &&
     (mode.value !== 'replaceAll' || replaceAllConfirmation.value.trim() === '替换全部'),
@@ -128,6 +149,7 @@ const groupedIssues = computed(() => {
 })
 const canSkipConflicts = computed(
   () =>
+    previewIsCurrent.value &&
     preview.value?.mode === 'additive' &&
     preview.value.ok === false &&
     (preview.value.issues ?? []).some((issue) => issue.kind === 'conflict') &&
@@ -136,11 +158,18 @@ const canSkipConflicts = computed(
     ),
 )
 
-function resetPreview() {
+function invalidatePreview() {
+  previewRequestId += 1
   preview.value = null
+  previewSnapshot.value = null
+  isPreviewing.value = false
+  replaceAllConfirmation.value = ''
+}
+
+function resetPreview() {
+  invalidatePreview()
   feedback.value = null
   resultDetails.value = null
-  replaceAllConfirmation.value = ''
 }
 
 function downloadJson(payload: DockmarkPortableExportDocument) {
@@ -175,6 +204,7 @@ async function exportData() {
 }
 
 async function loadFile(file: File | null) {
+  const version = ++fileVersion.value
   resetPreview()
   error.value = null
   document.value = null
@@ -185,18 +215,39 @@ async function loadFile(file: File | null) {
   }
 
   try {
-    document.value = JSON.parse(await file.text())
+    const parsed = JSON.parse(await file.text())
+
+    if (version !== fileVersion.value) {
+      return
+    }
+
+    document.value = parsed
   } catch {
+    if (version !== fileVersion.value) {
+      return
+    }
+
     error.value = '导入文件必须是有效 JSON'
   }
 }
 
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement
-  await loadFile(input.files?.[0] ?? null)
+  const file = input.files?.[0] ?? null
+  input.value = ''
+
+  if (isImporting.value) {
+    return
+  }
+
+  await loadFile(file)
 }
 
 function handleDragEnter() {
+  if (isImporting.value) {
+    return
+  }
+
   dragDepth += 1
   isDragging.value = true
 }
@@ -209,33 +260,78 @@ function handleDragLeave() {
 }
 
 async function handleDrop(event: DragEvent) {
+  if (isImporting.value) {
+    return
+  }
+
   dragDepth = 0
   isDragging.value = false
   await loadFile(event.dataTransfer?.files?.[0] ?? null)
 }
 
 async function previewImport() {
+  if (isImporting.value) {
+    return
+  }
+
   if (document.value === null) {
     error.value = '请先选择 JSON 文件'
     return
   }
 
+  const requestId = ++previewRequestId
+  const version = fileVersion.value
+  const snapshotDocument = document.value
+  const snapshotMode = mode.value
   isPreviewing.value = true
   error.value = null
   feedback.value = null
   preview.value = null
+  previewSnapshot.value = null
   replaceAllConfirmation.value = ''
 
   try {
-    preview.value = await previewDockmarkImport(mode.value, document.value)
+    const result = await previewDockmarkImport(snapshotMode, snapshotDocument)
+
+    if (
+      requestId !== previewRequestId ||
+      version !== fileVersion.value ||
+      document.value !== snapshotDocument ||
+      mode.value !== snapshotMode
+    ) {
+      return
+    }
+
+    preview.value = result
+    previewSnapshot.value = {
+      document: snapshotDocument,
+      mode: snapshotMode,
+      fileVersion: version,
+      preview: result,
+    }
   } catch (caught) {
+    if (
+      requestId !== previewRequestId ||
+      version !== fileVersion.value ||
+      document.value !== snapshotDocument ||
+      mode.value !== snapshotMode
+    ) {
+      return
+    }
+
     error.value = toChineseError(caught, '预检失败')
   } finally {
-    isPreviewing.value = false
+    if (requestId === previewRequestId) {
+      isPreviewing.value = false
+    }
   }
 }
 
 async function previewSkipConflicts() {
+  if (isImporting.value) {
+    return
+  }
+
   mode.value = 'additiveSkipConflicts'
   await previewImport()
 }
@@ -245,16 +341,23 @@ async function executeImport() {
     return
   }
 
+  const snapshot = previewSnapshot.value
+  if (!snapshot) {
+    return
+  }
+
+  dragDepth = 0
+  isDragging.value = false
   isImporting.value = true
   error.value = null
   feedback.value = null
 
   try {
-    const result = await importDockmarkData(mode.value, document.value)
+    const result = await importDockmarkData(snapshot.mode, snapshot.document)
     feedback.value = `导入完成：${result.imported.items} 个服务，${result.imported.endpoints} 个地址`
     resultDetails.value = result.details ?? null
-    preview.value = null
-    replaceAllConfirmation.value = ''
+    fileVersion.value += 1
+    invalidatePreview()
     document.value = null
     fileName.value = ''
   } catch (caught) {
@@ -360,9 +463,11 @@ async function executeImport() {
           <label
             :class="[
               'mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--dm-radius-surface)] border border-dashed px-4 py-6 text-center transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--dm-focus)]',
-              isDragging
-                ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)]'
-                : 'border-[var(--dm-border-strong)] bg-[var(--dm-surface-muted)] hover:border-[var(--dm-primary)] hover:bg-[var(--dm-primary-soft)]',
+              isImporting
+                ? 'pointer-events-none cursor-not-allowed opacity-60'
+                : isDragging
+                  ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)]'
+                  : 'border-[var(--dm-border-strong)] bg-[var(--dm-surface-muted)] hover:border-[var(--dm-primary)] hover:bg-[var(--dm-primary-soft)]',
             ]"
             data-import-dropzone
             @dragenter.prevent="handleDragEnter"
@@ -370,7 +475,13 @@ async function executeImport() {
             @dragleave.prevent="handleDragLeave"
             @drop.prevent="handleDrop"
           >
-            <input class="sr-only" accept="application/json,.json" type="file" @change="readFile" />
+            <input
+              class="sr-only"
+              accept="application/json,.json"
+              :disabled="isImporting"
+              type="file"
+              @change="readFile"
+            />
             <span
               class="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--dm-primary-soft)] text-[var(--dm-primary)]"
             >
@@ -410,6 +521,7 @@ async function executeImport() {
               :key="option.value"
               :class="[
                 'flex cursor-pointer items-start gap-2.5 rounded-[var(--dm-radius-control)] border p-3 text-sm transition',
+                isImporting ? 'cursor-not-allowed opacity-60' : '',
                 mode === option.value
                   ? 'border-[var(--dm-primary)] bg-[var(--dm-primary-soft)]'
                   : 'border-[var(--dm-border)] bg-[var(--dm-surface)] hover:bg-[var(--dm-surface-muted)]',
@@ -418,6 +530,7 @@ async function executeImport() {
               <input
                 v-model="mode"
                 class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--dm-primary)]"
+                :disabled="isImporting"
                 name="import-mode"
                 type="radio"
                 :value="option.value"
@@ -464,13 +577,18 @@ async function executeImport() {
               </div>
             </div>
             <div class="flex w-full flex-wrap gap-2 sm:w-auto">
-              <AppButton v-if="canSkipConflicts" type="button" @click="previewSkipConflicts">
+              <AppButton
+                v-if="canSkipConflicts"
+                :disabled="isImporting || isPreviewing"
+                type="button"
+                @click="previewSkipConflicts"
+              >
                 跳过冲突并导入
               </AppButton>
               <AppButton
                 class="w-full sm:w-auto"
                 type="button"
-                :disabled="document === null || isPreviewing"
+                :disabled="document === null || isPreviewing || isImporting"
                 @click="previewImport"
               >
                 <AppIcon class="mr-1.5 h-4 w-4" name="search" />
@@ -481,7 +599,7 @@ async function executeImport() {
 
           <Transition name="dm-list">
             <section
-              v-if="preview"
+              v-if="preview && previewIsCurrent"
               class="mt-4 grid gap-3 rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface-muted)] p-4"
             >
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -625,7 +743,7 @@ async function executeImport() {
 
         <Transition name="dm-list">
           <li
-            v-if="preview && preview.ok"
+            v-if="preview && preview.ok && previewIsCurrent"
             class="rounded-[var(--dm-radius-surface)] border border-[var(--dm-border)] bg-[var(--dm-surface)] p-4"
           >
             <div class="flex items-center gap-3">
@@ -653,6 +771,7 @@ async function executeImport() {
                   v-model="replaceAllConfirmation"
                   class="min-h-10 rounded-[var(--dm-radius-control)] border border-[var(--dm-danger)] bg-[var(--dm-surface)] px-3 py-2 text-sm text-[var(--dm-text)]"
                   autocomplete="off"
+                  :disabled="isImporting"
                   type="text"
                 />
               </label>

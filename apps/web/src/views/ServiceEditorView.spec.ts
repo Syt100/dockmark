@@ -387,4 +387,96 @@ describe('ServiceEditorView', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
   })
+
+  it('keeps one form mounted and blocks closing and navigation while saving', async () => {
+    let resolveCreate!: (response: Response) => void
+    const pendingCreate = new Promise<Response>((resolve) => {
+      resolveCreate = resolve
+    })
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
+      const path = String(input)
+
+      if (path === '/api/categories') {
+        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/tags') {
+        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/items' && init?.method === 'POST') {
+        return pendingCreate
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createTestRouter('/services/new?view=icons')
+    await router.isReady()
+    const wrapper = mount(ServiceEditorView, {
+      attachTo: document.body,
+      global: {
+        plugins: [router],
+      },
+    })
+
+    await flushPromises()
+    const forms = wrapper.findAll('form')
+    expect(forms).toHaveLength(1)
+    expect(forms[0]!.attributes('id')).toBe('service-editor-form')
+    expect(wrapper.find('button[form="service-editor-form"]').exists()).toBe(true)
+
+    const nameInput = wrapper
+      .findAll('label')
+      .find((label) => label.text().includes('服务名称'))
+      ?.get('input')
+    await nameInput!.setValue('新服务')
+    await forms[0]!.trigger('submit')
+    await nextTick()
+
+    expect(wrapper.get('button[aria-label="关闭"]').attributes('disabled')).toBeDefined()
+    const cancel = wrapper.findAll('button').find((button) => button.text().trim() === '取消')
+    expect(cancel?.attributes('disabled')).toBeDefined()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+
+    await router.push('/services')
+    await nextTick()
+    expect(router.currentRoute.value.path).toBe('/services/new')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+
+    resolveCreate(
+      new Response(
+        JSON.stringify({
+          item: {
+            id: 'item_new',
+            categoryId: null,
+            name: '新服务',
+            description: null,
+            icon: null,
+            iconType: 'emoji',
+            credentialHint: null,
+            note: null,
+            status: 'active',
+            sortOrder: 0,
+            createdAt: '2026-05-29T00:00:00.000Z',
+            updatedAt: '2026-05-29T00:00:00.000Z',
+            tags: [],
+            endpoints: [],
+          },
+        }),
+        { status: 201 },
+      ),
+    )
+
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/services'))
+    expect(router.currentRoute.value.query).toMatchObject({ saved: 'created', view: 'icons' })
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
 })

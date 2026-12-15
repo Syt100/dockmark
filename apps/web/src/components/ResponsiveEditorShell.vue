@@ -11,8 +11,9 @@ const props = withDefaults(
     title: string
     backTo: string
     dirty?: boolean
+    saving?: boolean
   }>(),
-  { dirty: false },
+  { dirty: false, saving: false },
 )
 
 type CloseEditor = (target?: RouteLocationRaw, force?: boolean) => void
@@ -42,10 +43,13 @@ const closeTrigger = ref<HTMLElement | null>(null)
 const isVisible = ref(true)
 const isClosing = ref(false)
 const isConfirmingClose = ref(false)
+const isDesktopLayout = ref(isDesktopEditor())
 
 let mediaQuery: MediaQueryList | null = null
 let originalBodyOverflow = ''
 let isBodyLocked = false
+let allowNavigation = false
+let removeNavigationGuard: (() => void) | null = null
 let pendingTarget: RouteLocationRaw = props.backTo
 let confirmTarget: RouteLocationRaw = props.backTo
 let closeFallbackTimer: number | null = null
@@ -64,6 +68,11 @@ function isDesktopEditor() {
   }
 
   return getDesktopMediaQuery()?.matches ?? window.innerWidth >= 768
+}
+
+function handleMediaChange(event: MediaQueryListEvent) {
+  isDesktopLayout.value = event.matches
+  syncBodyScrollLock()
 }
 
 function clearCloseFallback() {
@@ -124,13 +133,23 @@ function trapFocus(event: KeyboardEvent, container: HTMLElement | null) {
   }
 }
 
+async function navigateTo(target: RouteLocationRaw) {
+  allowNavigation = true
+
+  try {
+    return await router.push(target)
+  } finally {
+    allowNavigation = false
+  }
+}
+
 function performClose(target: RouteLocationRaw = props.backTo) {
   if (isClosing.value) {
     return
   }
 
-  if (!isDesktopEditor()) {
-    void router.push(target)
+  if (!isDesktopLayout.value) {
+    void navigateTo(target)
     return
   }
 
@@ -144,6 +163,10 @@ function performClose(target: RouteLocationRaw = props.backTo) {
 
 function close(target: RouteLocationRaw = props.backTo, force = false) {
   if (isClosing.value || isConfirmingClose.value) {
+    return
+  }
+
+  if (props.saving && !force) {
     return
   }
 
@@ -184,7 +207,7 @@ function cancelCloseConfirm() {
 }
 
 function confirmClose() {
-  if (!isConfirmingClose.value) {
+  if (!isConfirmingClose.value || props.saving) {
     return
   }
 
@@ -201,7 +224,7 @@ async function finishClose() {
 
   isClosing.value = false
   clearCloseFallback()
-  const failure = await router.push(pendingTarget)
+  const failure = await navigateTo(pendingTarget)
 
   if (failure) {
     isVisible.value = true
@@ -228,7 +251,7 @@ function unlockBodyScroll() {
 }
 
 function syncBodyScrollLock() {
-  if (isDesktopEditor()) {
+  if (isDesktopLayout.value) {
     lockBodyScroll()
   } else {
     unlockBodyScroll()
@@ -260,11 +283,42 @@ function handleKeydown(event: KeyboardEvent) {
   trapFocus(event, dialog.value)
 }
 
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+  if (!props.dirty || props.saving) {
+    return
+  }
+
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+function registerNavigationGuard() {
+  removeNavigationGuard?.()
+  removeNavigationGuard = router.beforeEach((to) => {
+    if (allowNavigation || isClosing.value) {
+      return true
+    }
+
+    if (props.saving) {
+      return false
+    }
+
+    if (!props.dirty) {
+      return true
+    }
+
+    close(to.fullPath)
+    return false
+  })
+}
+
 onMounted(async () => {
   previouslyFocused.value = document.activeElement
   mediaQuery = getDesktopMediaQuery()
-  mediaQuery?.addEventListener('change', syncBodyScrollLock)
+  mediaQuery?.addEventListener('change', handleMediaChange)
   document.addEventListener('keydown', handleKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  registerNavigationGuard()
   syncBodyScrollLock()
 
   await nextTick()
@@ -273,8 +327,11 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   clearCloseFallback()
-  mediaQuery?.removeEventListener('change', syncBodyScrollLock)
+  removeNavigationGuard?.()
+  removeNavigationGuard = null
+  mediaQuery?.removeEventListener('change', handleMediaChange)
   document.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   unlockBodyScroll()
 
   if (previouslyFocused.value instanceof HTMLElement) {
@@ -286,13 +343,14 @@ onBeforeUnmount(() => {
 <template>
   <div>
     <div
+      v-if="!isDesktopLayout"
       :aria-hidden="isConfirmingClose ? 'true' : undefined"
-      class="md:hidden"
       :inert="isConfirmingClose ? 'true' : undefined"
     >
       <div class="mb-4 flex items-center gap-3">
         <button
           class="inline-flex min-h-10 items-center gap-1 rounded-[var(--dm-radius-control)] px-2 text-sm font-medium text-[var(--dm-text-muted)] transition hover:bg-[var(--dm-surface-muted)] hover:text-[var(--dm-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dm-focus)]"
+          :disabled="saving"
           type="button"
           @click="close()"
         >
@@ -316,14 +374,15 @@ onBeforeUnmount(() => {
     </div>
 
     <div
+      v-else
       :aria-hidden="isConfirmingClose ? 'true' : undefined"
-      class="hidden md:block"
       :inert="isConfirmingClose ? 'true' : undefined"
     >
       <Transition appear name="dm-fade">
         <button
           v-if="isVisible"
           class="fixed inset-0 z-30 cursor-default bg-[var(--dm-overlay)] backdrop-blur-[2px]"
+          :disabled="saving"
           type="button"
           aria-label="关闭编辑器"
           @click="close()"
@@ -346,7 +405,7 @@ onBeforeUnmount(() => {
               <h1 class="truncate text-lg font-semibold tracking-tight text-[var(--dm-text)]">
                 {{ title }}
               </h1>
-              <AppIconButton label="关闭" type="button" @click="close()">
+              <AppIconButton :disabled="saving" label="关闭" type="button" @click="close()">
                 <AppIcon class="h-5 w-5" name="close" />
               </AppIconButton>
             </div>

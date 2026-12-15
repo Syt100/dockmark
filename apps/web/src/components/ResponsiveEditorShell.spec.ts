@@ -201,4 +201,113 @@ describe('ResponsiveEditorShell', () => {
 
     wrapper.unmount()
   })
+
+  it('mounts only the active editor layout and renders the form once', async () => {
+    window.matchMedia = vi.fn<typeof window.matchMedia>().mockReturnValue({
+      matches: false,
+      media: '(min-width: 768px)',
+      addEventListener: vi.fn<MediaQueryList['addEventListener']>(),
+      removeEventListener: vi.fn<MediaQueryList['removeEventListener']>(),
+    } as unknown as MediaQueryList)
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<form id="only-form"><button type="button">保存</button></form>',
+        actions: '<button type="button">底部保存</button>',
+      },
+    })
+
+    expect(wrapper.findAll('form')).toHaveLength(1)
+    expect(wrapper.find('#only-form').exists()).toBe(true)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('返回')
+    wrapper.unmount()
+  })
+
+  it('blocks closing and route changes while saving', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+        dirty: true,
+        saving: true,
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<input value="changed" />',
+      },
+    })
+
+    await nextTick()
+    expect(wrapper.get('button[aria-label="关闭"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button[aria-label="关闭编辑器"]').attributes('disabled')).toBeDefined()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+
+    await router.push('/services')
+    await nextTick()
+    expect(router.currentRoute.value.path).toBe('/services/new')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('asks before a route change leaves a dirty editor', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+
+    const wrapper = mount(ResponsiveEditorShell, {
+      attachTo: document.body,
+      props: {
+        title: '编辑服务',
+        backTo: '/services',
+        dirty: true,
+      },
+      global: {
+        plugins: [router],
+      },
+      slots: {
+        default: '<input value="changed" />',
+      },
+    })
+
+    await router.push('/services')
+    await nextTick()
+    expect(router.currentRoute.value.path).toBe('/services/new')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(true)
+
+    await wrapper.get('[data-confirm-cancel]').trigger('click')
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+
+    await router.push('/services')
+    await nextTick()
+    const discard = wrapper
+      .get('[role="alertdialog"]')
+      .findAll('button')
+      .find((button) => button.text().includes('放弃并离开'))
+    await discard!.trigger('click')
+    await new Promise((resolve) => window.setTimeout(resolve, 300))
+
+    expect(router.currentRoute.value.path).toBe('/services')
+    wrapper.unmount()
+  })
 })
