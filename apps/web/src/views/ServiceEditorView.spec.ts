@@ -294,4 +294,97 @@ describe('ServiceEditorView', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
   })
+
+  it('preserves icon view when leaving the editor', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      const path = String(input)
+
+      if (path === '/api/categories') {
+        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/tags') {
+        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createTestRouter('/services/new?view=icons')
+    await router.isReady()
+    const wrapper = mount(ServiceEditorView, {
+      global: { plugins: [router] },
+    })
+
+    await flushPromises()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await new Promise((resolve) => window.setTimeout(resolve, 300))
+
+    expect(router.currentRoute.value.fullPath).toBe('/services?view=icons')
+
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('preserves icon view after creating a service', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
+      const path = String(input)
+
+      if (path === '/api/categories') {
+        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/tags') {
+        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+      }
+
+      if (path === '/api/items' && init?.method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              item: {
+                id: 'item_new',
+                categoryId: null,
+                name: '新服务',
+                description: null,
+                icon: null,
+                iconType: 'emoji',
+                credentialHint: null,
+                note: null,
+                status: 'active',
+                sortOrder: 0,
+                createdAt: '2026-05-29T00:00:00.000Z',
+                updatedAt: '2026-05-29T00:00:00.000Z',
+                tags: [],
+                endpoints: [],
+              },
+            }),
+            { status: 201 },
+          ),
+        )
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createTestRouter('/services/new?view=icons')
+    await router.isReady()
+    const wrapper = mount(ServiceEditorView, {
+      global: { plugins: [router] },
+    })
+
+    await flushPromises()
+    const nameInput = wrapper
+      .findAll('label')
+      .find((label) => label.text().includes('服务名称'))
+      ?.get('input')
+    await nameInput!.setValue('新服务')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/services'))
+    expect(router.currentRoute.value.query).toMatchObject({ saved: 'created', view: 'icons' })
+
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
 })

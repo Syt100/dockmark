@@ -7,6 +7,17 @@ const props = defineProps<{
 
 const icons: Record<string, string[]> = {
   alert: ['M12 4.5 21 19.5H3L12 4.5Z', 'M12 10v4', 'M12 17h.01'],
+  apps: [
+    'M4 4h4v4H4z',
+    'M10 4h4v4h-4z',
+    'M16 4h4v4h-4z',
+    'M4 10h4v4H4z',
+    'M10 10h4v4h-4z',
+    'M16 10h4v4h-4z',
+    'M4 16h4v4H4z',
+    'M10 16h4v4h-4z',
+    'M16 16h4v4h-4z',
+  ],
   'arrow-left': ['M19 12H5', 'M11 6l-6 6 6 6'],
   'arrow-up-right': ['M7 17 17 7', 'M8 7h9v9'],
   categories: [

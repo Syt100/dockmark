@@ -62,6 +62,26 @@ const filteredTags = computed(() => {
   )
 })
 const selectedTagCount = computed(() => selectedTagIds.value.length)
+const returnView = computed(() => {
+  const view = route.query.view
+
+  return view === 'icons' || view === 'list' ? view : null
+})
+const backTo = computed(() => {
+  const view = returnView.value
+
+  return view ? `/services?view=${view}` : '/services'
+})
+
+function savedTarget(saved: 'created' | 'updated') {
+  const query: Record<string, string> = { saved }
+
+  if (returnView.value) {
+    query.view = returnView.value
+  }
+
+  return { path: '/services', query }
+}
 
 const form = reactive({
   name: '',
@@ -172,10 +192,10 @@ async function submit(close: CloseEditor) {
 
     if (itemId.value) {
       await updateItem(itemId.value, input)
-      close({ path: '/services', query: { saved: 'updated' } }, true)
+      close(savedTarget('updated'), true)
     } else {
       await createItem(input)
-      close({ path: '/services', query: { saved: 'created' } }, true)
+      close(savedTarget('created'), true)
     }
   } catch (caught) {
     error.value = toChineseError(caught, '保存服务失败')
@@ -191,7 +211,7 @@ onMounted(load)
   <ResponsiveEditorShell
     :dirty="isDirty"
     :title="isEditing ? '编辑服务' : '新建服务'"
-    back-to="/services"
+    :back-to="backTo"
   >
     <template #default="{ close }">
       <form

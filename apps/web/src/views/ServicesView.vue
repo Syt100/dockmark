@@ -18,6 +18,7 @@ import PageHeader from '../components/PageHeader.vue'
 import RefreshIndicator from '../components/RefreshIndicator.vue'
 import SearchInput from '../components/SearchInput.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
+import ServiceIconTile from '../components/ServiceIconTile.vue'
 import ServiceNavCard from '../components/ServiceNavCard.vue'
 import { useManagementList } from '../composables/managementList'
 import { showToast } from '../composables/toast'
@@ -25,7 +26,13 @@ import { copyTextToClipboard } from '../ui/clipboard'
 import { endpointKindLabels, statusLabels, statusToneClasses } from '../ui/labels'
 import { matchesSearchQuery } from '../ui/search'
 
-type ServiceViewMode = 'cards' | 'list'
+type ServiceViewMode = 'cards' | 'icons' | 'list'
+
+type IconCategoryTab = {
+  id: string
+  name: string
+  icon: string | null
+}
 
 type ServiceRow = {
   item: ServiceItem
@@ -77,7 +84,17 @@ const {
 })
 
 const hasEditor = computed(() => route.name === 'service-new' || route.name === 'service-edit')
-const viewMode = computed<ServiceViewMode>(() => (route.query.view === 'list' ? 'list' : 'cards'))
+const viewMode = computed<ServiceViewMode>(() => {
+  if (route.query.view === 'list') {
+    return 'list'
+  }
+
+  if (route.query.view === 'icons') {
+    return 'icons'
+  }
+
+  return 'cards'
+})
 const hasFilters = computed(
   () =>
     query.value.trim().length > 0 ||
@@ -85,10 +102,14 @@ const hasFilters = computed(
     selectedStatus.value !== '' ||
     selectedTagId.value !== '',
 )
-const activeFilterCount = computed(
-  () =>
-    [selectedCategoryId.value, selectedStatus.value, selectedTagId.value].filter(Boolean).length,
-)
+const activeFilterCount = computed(() => {
+  const values =
+    viewMode.value === 'icons'
+      ? [selectedStatus.value, selectedTagId.value]
+      : [selectedCategoryId.value, selectedStatus.value, selectedTagId.value]
+
+  return values.filter(Boolean).length
+})
 const categoryById = computed(
   () => new Map(categories.value.map((category) => [category.id, category.name])),
 )
@@ -104,24 +125,80 @@ const availableTags = computed(() => {
   return [...map.values()].sort((left, right) => left.name.localeCompare(right.name))
 })
 
+function matchesNonCategoryFilters(item: ServiceItem) {
+  return (
+    matchesSearchQuery(query.value, [
+      item.name,
+      item.description ?? '',
+      item.credentialHint ?? '',
+      categoryById.value.get(item.categoryId ?? '') ?? '',
+      ...item.tags.map((tag) => tag.name),
+      ...item.endpoints.map((endpoint) => `${endpoint.label} ${endpoint.url} ${endpoint.kind}`),
+    ]) &&
+    (!selectedStatus.value || item.status === selectedStatus.value) &&
+    (!selectedTagId.value || item.tags.some((tag) => tag.id === selectedTagId.value))
+  )
+}
+
+const itemsMatchingNonCategoryFilters = computed(() =>
+  items.value.filter((item) => matchesNonCategoryFilters(item)),
+)
+
 const filteredItems = computed(() =>
-  items.value.filter(
+  itemsMatchingNonCategoryFilters.value.filter(
     (item) =>
-      matchesSearchQuery(query.value, [
-        item.name,
-        item.description ?? '',
-        item.credentialHint ?? '',
-        categoryById.value.get(item.categoryId ?? '') ?? '',
-        ...item.tags.map((tag) => tag.name),
-        ...item.endpoints.map((endpoint) => `${endpoint.label} ${endpoint.url} ${endpoint.kind}`),
-      ]) &&
-      (!selectedCategoryId.value ||
-        (selectedCategoryId.value === '__uncategorized'
-          ? item.categoryId === null
-          : item.categoryId === selectedCategoryId.value)) &&
-      (!selectedStatus.value || item.status === selectedStatus.value) &&
-      (!selectedTagId.value || item.tags.some((tag) => tag.id === selectedTagId.value)),
+      !selectedCategoryId.value ||
+      (selectedCategoryId.value === '__uncategorized'
+        ? item.categoryId === null
+        : item.categoryId === selectedCategoryId.value),
   ),
+)
+
+const iconCategoryTabs = computed<IconCategoryTab[]>(() => {
+  const tabs = categories.value
+    .filter((category) => items.value.some((item) => item.categoryId === category.id))
+    .map((category) => ({
+      id: category.id,
+      name: category.name,
+      icon: category.icon || null,
+    }))
+
+  if (items.value.some((item) => item.categoryId === null)) {
+    tabs.push({
+      id: '__uncategorized',
+      name: '未分类',
+      icon: null,
+    })
+  }
+
+  return tabs
+})
+
+const iconItems = computed(() => {
+  const categoryRank = new Map(categories.value.map((category, index) => [category.id, index]))
+  const uncategorizedRank = categories.value.length
+
+  return filteredItems.value
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => {
+      const leftRank = left.item.categoryId
+        ? (categoryRank.get(left.item.categoryId) ?? uncategorizedRank)
+        : uncategorizedRank
+      const rightRank = right.item.categoryId
+        ? (categoryRank.get(right.item.categoryId) ?? uncategorizedRank)
+        : uncategorizedRank
+
+      return leftRank - rightRank || left.index - right.index
+    })
+    .map((entry) => entry.item)
+})
+
+const canShowAllCategoriesInIconEmpty = computed(
+  () =>
+    viewMode.value === 'icons' &&
+    selectedCategoryId.value !== '' &&
+    filteredItems.value.length === 0 &&
+    itemsMatchingNonCategoryFilters.value.length > 0,
 )
 
 const cardGroups = computed<ServiceCardGroup[]>(() => {
@@ -159,7 +236,7 @@ const serviceRows = computed<ServiceRow[]>(() =>
   })),
 )
 
-const returnViewQuery = computed(() => (viewMode.value === 'list' ? { view: 'list' } : {}))
+const returnViewQuery = computed(() => (viewMode.value === 'cards' ? {} : { view: viewMode.value }))
 const newServiceTo = computed(() => ({
   path: '/services/new',
   query: returnViewQuery.value,
@@ -199,10 +276,10 @@ function setView(mode: ServiceViewMode) {
   const nextQuery = { ...route.query }
   delete nextQuery.saved
 
-  if (mode === 'list') {
-    nextQuery.view = 'list'
-  } else {
+  if (mode === 'cards') {
     delete nextQuery.view
+  } else {
+    nextQuery.view = mode
   }
 
   void router.replace({ path: '/services', query: nextQuery })
@@ -234,7 +311,7 @@ watch(
   <main class="dm-page-grid">
     <div :class="hasEditor ? 'hidden md:grid md:gap-[var(--dm-section-gap)]' : 'dm-page-grid'">
       <section class="grid gap-4">
-        <PageHeader title="服务" description="用卡片快速打开服务，或切换列表视图进行集中管理。">
+        <PageHeader title="服务" description="用卡片、图标或列表方式快速打开并管理服务。">
           <template #actions>
             <RefreshIndicator :active="isRefreshing" />
             <AppLinkButton :to="newServiceTo" tone="primary">
@@ -291,6 +368,18 @@ watch(
                 <AppIcon class="h-4 w-4" name="grid" />
               </AppIconButton>
               <AppIconButton
+                label="图标视图"
+                :aria-pressed="viewMode === 'icons'"
+                :class="
+                  viewMode === 'icons'
+                    ? 'bg-[var(--dm-primary-soft)] text-[var(--dm-primary)] hover:bg-[var(--dm-primary-soft-hover)]'
+                    : undefined
+                "
+                @click="setView('icons')"
+              >
+                <AppIcon class="h-4 w-4" name="apps" />
+              </AppIconButton>
+              <AppIconButton
                 label="列表视图"
                 :aria-pressed="viewMode === 'list'"
                 :class="
@@ -333,8 +422,14 @@ watch(
                 ]"
                 :aria-hidden="!areFiltersOpen"
               >
-                <div class="grid gap-3 md:grid-cols-3">
+                <div
+                  :class="[
+                    'grid gap-3',
+                    viewMode === 'icons' ? 'sm:grid-cols-2' : 'md:grid-cols-3',
+                  ]"
+                >
                   <AppSelect
+                    v-if="viewMode !== 'icons'"
                     v-model="selectedCategoryId"
                     aria-label="按分类筛选服务"
                     name="services-category-filter"
@@ -369,6 +464,35 @@ watch(
               </section>
             </div>
           </div>
+
+          <div
+            v-if="viewMode === 'icons'"
+            class="dm-chip-scroll -mx-1 mt-3 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+            role="group"
+            aria-label="按分类切换服务"
+          >
+            <button
+              type="button"
+              class="dm-category-chip"
+              :aria-pressed="selectedCategoryId === ''"
+              @click="selectedCategoryId = ''"
+            >
+              全部
+            </button>
+            <button
+              v-for="tab in iconCategoryTabs"
+              :key="tab.id"
+              type="button"
+              class="dm-category-chip"
+              :aria-pressed="selectedCategoryId === tab.id"
+              @click="selectedCategoryId = tab.id"
+            >
+              <span v-if="tab.icon" aria-hidden="true" class="text-[0.95rem] leading-none">
+                {{ tab.icon }}
+              </span>
+              <span>{{ tab.name }}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -387,18 +511,39 @@ watch(
           <AppIcon class="h-6 w-6" name="services" />
         </span>
         <p class="mt-4 text-base font-semibold text-[var(--dm-text)]">
-          {{ hasFilters ? '没有符合筛选条件的服务' : '还没有服务' }}
+          {{
+            canShowAllCategoriesInIconEmpty
+              ? '当前分类下没有符合条件的服务'
+              : hasFilters
+                ? '没有符合筛选条件的服务'
+                : '还没有服务'
+          }}
         </p>
         <p class="mt-1 max-w-sm text-sm leading-6 text-[var(--dm-text-muted)]">
           {{
-            hasFilters
-              ? '调整搜索或筛选条件后再试，或清空筛选。'
-              : '可以新建服务，开始整理自部署入口。'
+            canShowAllCategoriesInIconEmpty
+              ? '可以切换到“全部”查看其他匹配结果，或调整筛选条件。'
+              : hasFilters
+                ? '调整搜索或筛选条件后再试，或清空筛选。'
+                : '可以新建服务，开始整理自部署入口。'
           }}
         </p>
-        <div class="mt-5 flex justify-center gap-2">
+        <div class="mt-5 flex flex-wrap justify-center gap-2">
+          <AppButton
+            v-if="canShowAllCategoriesInIconEmpty"
+            tone="primary"
+            type="button"
+            @click="selectedCategoryId = ''"
+          >
+            查看全部分类
+          </AppButton>
           <AppButton v-if="hasFilters" type="button" @click="clearFilters">清空筛选</AppButton>
-          <AppLinkButton :to="newServiceTo" tone="primary">新建服务</AppLinkButton>
+          <AppLinkButton
+            :to="newServiceTo"
+            :tone="canShowAllCategoriesInIconEmpty ? 'secondary' : 'primary'"
+          >
+            新建服务
+          </AppLinkButton>
         </div>
       </section>
 
@@ -437,6 +582,20 @@ watch(
             />
           </TransitionGroup>
         </section>
+      </template>
+
+      <template v-else-if="viewMode === 'icons'">
+        <div
+          class="grid grid-cols-4 gap-x-1.5 gap-y-3 sm:grid-cols-5 sm:gap-x-2 sm:gap-y-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8"
+          data-services-icon-grid
+        >
+          <ServiceIconTile
+            v-for="item in iconItems"
+            :key="item.id"
+            :edit-to="editorTo(item.id)"
+            :item="item"
+          />
+        </div>
       </template>
 
       <section v-else>
