@@ -4,7 +4,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 
 const [d1ListPath, kvListPath, outputPath] = process.argv.slice(2)
 
-const d1DatabaseName = process.env.PREVIEW_D1_DATABASE_NAME ?? 'dockmark-preview'
+const d1DatabaseName = process.env.PREVIEW_D1_DATABASE_NAME
+const pr = /^dockmark-preview-pr-([1-9][0-9]*)$/.exec(d1DatabaseName)?.[1]
+if (!pr) throw new Error('Expected a PR-specific preview database name')
 const kvNamespaceName = process.env.PREVIEW_KV_NAMESPACE_NAME ?? 'dockmark-preview'
 const r2BucketName = process.env.PREVIEW_R2_BUCKET_NAME ?? 'dockmark-icons-preview'
 
@@ -58,6 +60,7 @@ const config = {
   },
   vars: {
     AUTH_MODE: 'development',
+    PREVIEW_PR_NUMBER: pr,
     APP_VERSION: process.env.PREVIEW_APP_VERSION ?? 'preview',
   },
   d1_databases: [

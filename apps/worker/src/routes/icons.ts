@@ -7,6 +7,7 @@ import {
 } from '@dockmark/shared'
 
 import { apiError } from '../lib/errors'
+import { requireIconBucket } from '../lib/icon-storage'
 import type { AppEnv } from '../lib/env'
 import { readJson, requireValidation } from '../lib/http'
 import { requireAuth } from '../middleware/auth'
@@ -19,13 +20,6 @@ import {
 
 export const iconsRoute = new Hono<AppEnv>()
 export const iconAssetsRoute = new Hono<AppEnv>()
-
-function requireIconBucket(bucket: R2Bucket | undefined): R2Bucket {
-  if (!bucket) {
-    throw apiError(500, 'config_error', 'Managed icon storage is not configured')
-  }
-  return bucket
-}
 
 function iconError(error: unknown): never {
   if (error instanceof IconDiscoveryError) {
@@ -44,7 +38,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
 
   try {
     const result: IconDiscoveryResult = await discoverAndStoreIcon(
-      requireIconBucket(c.env.ICONS),
+      requireIconBucket(c.env),
       input.url,
       c.env.AUTH_MODE === 'development' && c.env.APP_VERSION?.startsWith('pr-')
         ? (event) => console.info('icon-discovery', event)
@@ -96,7 +90,7 @@ iconsRoute.post('/upload', requireAuth, async (c) => {
       automaticIconLimits.maxIconBytes,
     )
     const result: IconDiscoveryResult = await storeManagedIcon(
-      requireIconBucket(c.env.ICONS),
+      requireIconBucket(c.env),
       bytes,
       source.url,
     )
@@ -114,7 +108,7 @@ iconAssetsRoute.get('/*', requireAuth, async (c) => {
     throw apiError(404, 'not_found', 'Icon asset not found')
   }
 
-  const object = await requireIconBucket(c.env.ICONS).get(key)
+  const object = await requireIconBucket(c.env).get(key)
   if (!object) {
     throw apiError(404, 'not_found', 'Icon asset not found')
   }

@@ -167,6 +167,40 @@ async function exportedManagedDocument() {
 }
 
 describe('managed icon import/export portability', () => {
+  it('isolates PR assets across upload, validation, delivery and portable restore', async () => {
+    const r2 = new MemoryR2()
+    const preview = (pr: string) => createMockEnv({ ICONS: r2.asBucket(), PREVIEW_PR_NUMBER: pr })
+    const first = preview('33')
+    const second = preview('330')
+    const { key, document } = await exportedManagedDocument()
+    r2.seed(key, pngBytes, 'image/png')
+    const form = new FormData()
+    form.set('file', new File([pngBytes], 'icon.png'))
+    form.set('sourceUrl', 'https://example.com/icon')
+    const res = await app.request('/api/icons/upload', { method: 'POST', body: form }, first)
+    const url = '/api/icon-assets/' + key
+    expect(await res.json()).toMatchObject({ candidate: { icon: key, assetUrl: url } })
+    expect(r2.has('pr-33/' + key)).toBe(true)
+    expect((await app.request(url, {}, second)).status).toBe(404)
+    const body = JSON.stringify({
+      name: 'Test',
+      iconType: 'r2',
+      icon: key,
+      endpoints: [{ label: 'Site', url: 'https://example.com', kind: 'public', isPrimary: true }],
+    })
+    expect((await app.request('/api/items', { method: 'POST', body }, second)).status).toBe(400)
+    expect((await app.request('/api/items', { method: 'POST', body }, first)).status).toBe(201)
+    expect((await importDocument(second, document)).status).toBe(200)
+    expect(r2.has('pr-330/' + key)).toBe(true)
+    expect(r2.count()).toBe(3)
+    r2.seed(key, new Uint8Array([0]), 'image/png')
+    const exported = await app.request('/api/import-export/export', {}, second)
+    expect(await exported.json()).toMatchObject({
+      assets: [{ key, dataBase64: bytesToBase64(pngBytes) }],
+    })
+    expect((await app.request(url, {}, preview(''))).status).toBe(500)
+  })
+
   it('stops before reading bodies beyond the cumulative asset budget', async () => {
     const keys = new Map<string, number>()
     const bytes = new Uint8Array(1024 * 1024)

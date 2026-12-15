@@ -88,6 +88,21 @@ Dockmark SHALL treat server-side icon discovery as an SSRF-sensitive authenticat
 - **THEN** Dockmark SHALL NOT forward the user's Dockmark Cookie, Authorization header, session credentials, or target-site credentials
 - **AND** HTML, manifest, candidate count, icon bytes, and request duration SHALL be bounded by explicit limits.
 
+### Requirement: Preview icons are isolated by pull request
+Dockmark SHALL use a private `pr-<number>/` storage prefix for each pull request in the shared preview icon bucket.
+
+#### Scenario: Two previews use the same managed icon
+- **WHEN** previews fetch, upload, validate, serve, export or restore a managed icon
+- **THEN** each preview SHALL access only its own prefixed objects, including across revisions
+- **AND** the logical key in service records, asset URLs and backups SHALL remain unprefixed
+- **AND** production and local storage SHALL retain their existing keys.
+
+#### Scenario: A preview pull request closes or merges
+- **WHEN** an eligible pull request closes, including by merge
+- **THEN** cleanup SHALL remove all objects under its exact prefix, including abandoned candidates
+- **AND** cleanup SHALL succeed for an empty prefix and report deletion failures
+- **AND** cleanup SHALL leave other prefixes, unprefixed objects, production and KV untouched.
+
 ### Requirement: Managed service icons use private R2 storage
 Dockmark SHALL persist readable discovered icon bytes as private, content-addressed R2 assets and use the existing `r2` icon type for item references.
 

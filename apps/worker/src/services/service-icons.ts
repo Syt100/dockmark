@@ -11,6 +11,7 @@ import {
   type ManagedIconMimeType,
 } from '@dockmark/shared'
 import { decodeHTMLAttribute } from 'entities'
+import type { IconBucket } from '../lib/icon-storage'
 
 export class IconDiscoveryError extends Error {
   constructor(message: string) {
@@ -354,7 +355,7 @@ function bytesToHex(bytes: ArrayBuffer): string {
 }
 
 export async function storeManagedIcon(
-  bucket: R2Bucket,
+  bucket: IconBucket,
   bytes: Uint8Array,
   sourceUrl: string,
 ): Promise<ManagedIconDiscoveryResult> {
@@ -398,7 +399,7 @@ export async function storeManagedIcon(
 }
 
 async function tryStoreCandidate(
-  bucket: R2Bucket,
+  bucket: IconBucket,
   candidate: IconCandidate,
   trace?: IconTrace,
 ): Promise<ManagedIconDiscoveryResult | null> {
@@ -440,7 +441,7 @@ async function tryStoreCandidate(
 }
 
 export async function discoverAndStoreIcon(
-  bucket: R2Bucket,
+  bucket: IconBucket,
   sourceUrl: string,
   trace?: IconTrace,
   direct = false,

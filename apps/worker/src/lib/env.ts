@@ -1,4 +1,5 @@
 import type { AuthenticatedUser } from '@dockmark/shared'
+import type { IconBindings } from './icon-storage'
 
 export type AuthMode = 'builtin' | 'cloudflare-access' | 'development' | 'oidc'
 
@@ -22,10 +23,7 @@ export type AppVars = {
   SESSION_TOUCH_INTERVAL_SECONDS?: string
 }
 
-export type Bindings = WidenStringLiterals<GeneratedBindings> &
-  AppVars & {
-    ICONS?: R2Bucket
-  }
+export type Bindings = WidenStringLiterals<GeneratedBindings> & AppVars & IconBindings
 
 export type Variables = {
   user: AuthenticatedUser

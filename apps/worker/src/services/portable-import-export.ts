@@ -24,10 +24,10 @@ import {
 } from './import-export'
 import { apiError } from '../lib/errors'
 import { detectManagedIconMimeType } from './service-icons'
+import { requireIconBucket, type IconBindings, type IconBucket } from '../lib/icon-storage'
 
-type PortableStore = {
+type PortableStore = IconBindings & {
   DB: D1Database
-  ICONS?: R2Bucket
 }
 
 type VerifiedAsset = {
@@ -67,16 +67,8 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return bytesToHex(await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes)))
 }
 
-function requireBucket(bucket: R2Bucket | undefined): R2Bucket {
-  if (!bucket) {
-    throw apiError(500, 'config_error', 'Managed icon storage is not configured')
-  }
-
-  return bucket
-}
-
 async function exportManagedAsset(
-  bucket: R2Bucket,
+  bucket: IconBucket,
   key: string,
   budget: { remaining: number },
 ): Promise<ManagedExportIconAsset> {
@@ -170,7 +162,7 @@ export async function buildPortableExportDocument(
     return records
   }
 
-  const bucket = requireBucket(store.ICONS)
+  const bucket = requireIconBucket(store)
   const limits = validateImportLimits({
     byteLength: estimateJsonByteLength(records),
     summary: summarizeImportDocument(records),
@@ -298,13 +290,10 @@ async function verifyAsset(asset: ManagedExportIconAsset): Promise<VerifiedAsset
   return { asset, bytes }
 }
 
-async function restoreManagedAssets(
-  bucket: R2Bucket | undefined,
-  assets: ManagedExportIconAsset[],
-) {
+async function restoreManagedAssets(store: IconBindings, assets: ManagedExportIconAsset[]) {
   if (assets.length === 0) return
 
-  const target = requireBucket(bucket)
+  const target = requireIconBucket(store)
   const verified = await Promise.all(assets.map(verifyAsset))
 
   for (const { asset, bytes } of verified) {
@@ -344,7 +333,7 @@ export async function importPortableDocument(
       planned.items.filter((item) => item.iconType === 'r2').map((item) => item.icon),
     )
     await restoreManagedAssets(
-      store.ICONS,
+      store,
       validation.value.assets.filter((asset) => required.has(asset.key)),
     )
   })

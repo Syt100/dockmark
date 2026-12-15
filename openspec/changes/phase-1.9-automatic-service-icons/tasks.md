@@ -9,6 +9,8 @@
 - [x] Render bounded static SVG to PNG and verify that unsafe originals cannot enter managed storage.
 
 - [x] Add private R2 icon buckets/bindings for development or preview and production environments.
+- [x] Scope all preview R2 operations to one PR, preserving logical keys and production storage.
+- [x] Clean up closed PR prefixes and test isolation, retries and error handling.
 - [x] Add shared automatic-icon API types, discovery result types, and explicit fetch/upload limits.
 - [x] Implement managed icon validation, SHA-256 content addressing, R2 storage, and authenticated asset delivery.
 - [x] Implement deterministic HTML, manifest, and conventional-path icon candidate discovery and ranking.

@@ -65,6 +65,10 @@ Exact constants may be tightened during implementation, but they must remain exp
 ## Managed R2 Assets
 Dockmark introduces an `ICONS` R2 binding with separate production and non-production storage. The bucket remains private.
 
+The preview configuration takes the PR number from the isolated D1 database name. A storage adapter prepends `pr-<number>/` only at the R2 boundary. D1, HTTP responses, asset URLs and backups keep logical content keys. Revisions of the same PR share objects. A preview never falls back to an unprefixed object.
+
+The close workflow uses the event PR number and the fixed preview bucket. It repeatedly lists the first batch under the exact slash-terminated prefix, checks every key before bulk deletion and verifies the prefix becomes empty. Failures must be visible and retries safe. No lifecycle changes apply to KV, production or legacy unprefixed objects.
+
 Managed icon object keys are content-addressed:
 
 `icons/sha256/<sha256>.<safe-extension>`

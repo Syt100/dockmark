@@ -16,16 +16,15 @@ import {
 import { createTagStatement, deleteTagStatement, getTag, updateTagStatement } from '../db/tags'
 import { navCacheVersionIncrementStatement } from '../lib/cache'
 import { apiError } from '../lib/errors'
+import { requireIconBucket, type IconBindings } from '../lib/icon-storage'
 
-type Store = {
+type Store = IconBindings & {
   DB: D1Database
-  ICONS?: R2Bucket
 }
 
 async function ensureIconExists(store: Store, input: ServiceItemInput) {
   if (input.iconType !== 'r2') return
-  if (!store.ICONS) throw apiError(500, 'config_error', 'Managed icon storage is not configured')
-  if (!input.icon || !(await store.ICONS.head(input.icon))) {
+  if (!input.icon || !(await requireIconBucket(store).head(input.icon))) {
     throw apiError(400, 'validation_failed', '托管图标不存在，请重新获取图标')
   }
 }
