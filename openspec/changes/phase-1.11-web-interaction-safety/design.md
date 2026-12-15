@@ -10,6 +10,8 @@ Closing the editor from its own controls, Escape, the desktop backdrop, or the m
 
 Editors and confirmation dialogs are modal surfaces. A shared `useModalIsolation` composable walks from the active modal layer to the body and marks every sibling with a reference-counted `inert` and `aria-hidden` lock, restoring the previous attributes on release; toast layers are exempt. Editor shells, the editor's discard confirmation, delete confirmations, and the mobile More menu use this mechanism, and nested editor layouts also mark the inactive layout inert while a discard confirmation is shown. The global `/` shortcut is ignored while a modal dialog is present, and also when its own search input sits inside an inert or `aria-hidden` background.
 
+Delete confirmations dismiss themselves on route changes so teleported dialog layers left behind by a previous route cannot compete with a newly opened editor for modal isolation. The mobile More menu listens for the 64rem desktop navigation breakpoint and closes when the layout switches to desktop, releasing its isolation and scroll lock.
+
 ## Copy feedback
 
 Primary service addresses provide a copy action in both card and list presentations. Copying uses the Clipboard API with a fallback and reports success or failure through an accessible toast; the copy action never exposes credential hints.

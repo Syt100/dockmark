@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { routeLocationKey } from 'vue-router'
 
 import { useModalIsolation } from '../composables/modalIsolation'
 import AppButton from './AppButton.vue'
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 const isConfirming = ref(false)
 const confirmButton = ref<InstanceType<typeof AppButton> | null>(null)
 const modalLayer = ref<HTMLElement | null>(null)
+const route = inject(routeLocationKey, null)
 let originalBodyOverflow = ''
 useModalIsolation(() => isConfirming.value, modalLayer)
 
@@ -74,6 +76,15 @@ watch(isConfirming, (value) => {
     unlockBodyScroll()
   }
 })
+
+watch(
+  () => route?.fullPath,
+  () => {
+    if (isConfirming.value) {
+      closeConfirm()
+    }
+  },
+)
 
 onBeforeUnmount(unlockBodyScroll)
 </script>

@@ -23,6 +23,8 @@ function createTestRouter(path = '/categories') {
 
 describe('CategoriesView', () => {
   afterEach(() => {
+    document.body.innerHTML = ''
+    document.body.style.overflow = ''
     vi.unstubAllGlobals()
   })
 
@@ -287,6 +289,76 @@ describe('CategoriesView', () => {
       expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ name: '分类 B 修改' })
     })
 
+    wrapper.unmount()
+  })
+
+  it('closes an open delete confirmation when navigation enters the category editor', async () => {
+    const category = {
+      id: 'cat_a',
+      name: '分类 A',
+      slug: 'a',
+      icon: '',
+      color: null,
+      sortOrder: 1,
+      createdAt: '2026-05-29T00:00:00.000Z',
+      updatedAt: '2026-05-29T00:00:00.000Z',
+    }
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      const url = String(input)
+
+      if (url === '/api/categories') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ categories: [category] }), { status: 200 }),
+        )
+      }
+
+      if (url === `/api/categories/${category.id}`) {
+        return Promise.resolve(new Response(JSON.stringify({ category }), { status: 200 }))
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: '/categories',
+          name: 'categories',
+          component: CategoriesView,
+          children: [{ path: ':id/edit', name: 'category-edit', component: CategoryEditorView }],
+        },
+      ],
+    })
+    await router.push('/categories')
+    await router.isReady()
+    const wrapper = mount(RouterView, {
+      attachTo: document.body,
+      global: { plugins: [router] },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('分类 A')
+    })
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '删除')
+      ?.trigger('click')
+    await vi.waitFor(() => {
+      expect(
+        document.body.querySelector('[role="dialog"][aria-label="确认删除"]')?.textContent,
+      ).toContain('确认删除分类“分类 A”？服务会变为未分类。')
+    })
+
+    await router.push('/categories/cat_a/edit')
+
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[role="dialog"][aria-label="确认删除"]')).toBeNull()
+      expect((wrapper.get('#category-editor-form input').element as HTMLInputElement).value).toBe(
+        '分类 A',
+      )
+      expect(wrapper.element.hasAttribute('inert')).toBe(false)
+    })
     wrapper.unmount()
   })
 })

@@ -65,6 +65,18 @@ Dockmark SHALL keep keyboard focus and shortcuts inside the active modal surface
 - **AND** the active modal layer SHALL remain interactive and focusable
 - **AND** closing the modal SHALL restore the prior `inert` and `aria-hidden` attributes.
 
+#### Scenario: Route changes dismiss stale delete confirmations
+
+- **WHEN** a delete confirmation is open and browser back or forward navigation switches to another route
+- **THEN** the delete confirmation SHALL close before the destination route is shown
+- **AND** the destination editor or page SHALL remain interactive without any modal left in the `inert` state.
+
+#### Scenario: Leaving the mobile layout dismisses the More menu
+
+- **WHEN** the mobile More menu is open and the viewport enters the desktop navigation breakpoint
+- **THEN** the More menu SHALL close
+- **AND** the page SHALL no longer be inert or have its scroll locked by the dismissed menu.
+
 ### Requirement: Service address copy feedback
 
 Dockmark SHALL let users copy a service primary address and confirm the result.

@@ -38,6 +38,7 @@ const editorRouteNames = new Set([
 const loggingOut = ref(false)
 const isMoreOpen = ref(false)
 const moreMenuLayer = ref<HTMLElement | null>(null)
+let desktopNavigationQuery: MediaQueryList | null = null
 useModalIsolation(() => isMoreOpen.value, moreMenuLayer)
 const userLabel = computed(() => currentUser.value?.email ?? currentUser.value?.name ?? '')
 const userInitial = computed(() => (userLabel.value.trim().charAt(0) || 'D').toUpperCase())
@@ -62,6 +63,12 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+function handleDesktopNavigationChange(event: MediaQueryListEvent) {
+  if (event.matches) {
+    closeMore()
+  }
+}
+
 async function logout() {
   loggingOut.value = true
 
@@ -74,8 +81,18 @@ async function logout() {
 }
 
 watch(() => route.fullPath, closeMore)
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+
+  if (typeof window.matchMedia === 'function') {
+    desktopNavigationQuery = window.matchMedia('(min-width: 64rem)')
+    desktopNavigationQuery.addEventListener('change', handleDesktopNavigationChange)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  desktopNavigationQuery?.removeEventListener('change', handleDesktopNavigationChange)
+})
 </script>
 
 <template>
