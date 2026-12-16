@@ -21,4 +21,14 @@ describe('ListLoadingSkeleton', () => {
     expect(wrapper.find('[data-loading-layout="cards"]').exists()).toBe(true)
     expect(wrapper.find('[data-loading-layout="list"]').exists()).toBe(false)
   })
+
+  it('renders icon layout when explicitly selected', () => {
+    const wrapper = mount(ListLoadingSkeleton, {
+      props: { label: '正在加载服务...', variant: 'icons' },
+    })
+
+    expect(wrapper.find('[data-loading-layout="icons"]').exists()).toBe(true)
+    expect(wrapper.find('[data-loading-layout="cards"]').exists()).toBe(false)
+    expect(wrapper.find('[data-loading-layout="list"]').exists()).toBe(false)
+  })
 })

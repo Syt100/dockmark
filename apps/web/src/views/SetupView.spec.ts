@@ -48,4 +48,16 @@ describe('SetupView', () => {
 
     expect(wrapper.text()).toContain('初始化令牌不正确。')
   })
+
+  it('toggles the administrator password visibility', async () => {
+    const wrapper = mount(SetupView)
+    const password = wrapper.find('input[name="password"]')
+
+    expect(password.attributes('type')).toBe('password')
+
+    await wrapper.get('button[aria-label="显示密码"]').trigger('click')
+
+    expect(wrapper.find('input[name="password"]').attributes('type')).toBe('text')
+    expect(wrapper.get('button[aria-label="隐藏密码"]').attributes('aria-pressed')).toBe('true')
+  })
 })

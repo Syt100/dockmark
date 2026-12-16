@@ -48,4 +48,18 @@ describe('LoginView', () => {
 
     expect(wrapper.text()).toContain('邮箱或密码不正确。')
   })
+
+  it('toggles password visibility without changing the submitted value', async () => {
+    const wrapper = mount(LoginView)
+
+    await wrapper.find('input[name="password"]').setValue('correct horse battery staple')
+    expect(wrapper.find('input[name="password"]').attributes('type')).toBe('password')
+
+    await wrapper.get('button[aria-label="显示密码"]').trigger('click')
+
+    expect(wrapper.find('input[name="password"]').attributes('type')).toBe('text')
+    expect((wrapper.find('input[name="password"]').element as HTMLInputElement).value).toBe(
+      'correct horse battery staple',
+    )
+  })
 })

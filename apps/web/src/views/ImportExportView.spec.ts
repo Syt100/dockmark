@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ImportExportView from './ImportExportView.vue'
@@ -32,6 +32,16 @@ function mountView() {
       },
     },
   })
+}
+
+function getButton(wrapper: VueWrapper, label: string) {
+  const button = wrapper.findAll('button').find((candidate) => candidate.text().trim() === label)
+
+  if (!button) {
+    throw new Error(`Button not found: ${label}`)
+  }
+
+  return button
 }
 
 describe('ImportExportView', () => {
@@ -77,7 +87,7 @@ describe('ImportExportView', () => {
 
     const wrapper = mountView()
 
-    await wrapper.find('button').trigger('click')
+    await getButton(wrapper, '下载备份').trigger('click')
 
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -89,6 +99,20 @@ describe('ImportExportView', () => {
       expect(click).toHaveBeenCalled()
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:export')
       expect(wrapper.text()).toContain('导出文件已准备下载')
+    })
+  })
+
+  it('reads a JSON file dropped onto the upload area', async () => {
+    const wrapper = mountView()
+    const dropzone = wrapper.get('[data-import-dropzone]')
+
+    await dropzone.trigger('drop', {
+      dataTransfer: { files: [createFile('{"schemaVersion":1}')] },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('已选择：dockmark.json')
+      expect(wrapper.find('[data-import-dropzone]').text()).toContain('重新选择 JSON 文件')
     })
   })
 
@@ -120,13 +144,15 @@ describe('ImportExportView', () => {
     })
     await input.trigger('change')
 
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await getButton(wrapper, '预检').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('预检未通过')
       expect(wrapper.text()).toContain('schemaVersion must be 1')
     })
-    expect(wrapper.findAll('button')[2]!.attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === '确认导入')).toBe(
+      false,
+    )
   })
 
   it('requires explicit confirmation for replace-all imports', async () => {
@@ -143,7 +169,7 @@ describe('ImportExportView', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const wrapper = mountView()
-    await wrapper.find('select').setValue('replaceAll')
+    await wrapper.get('input[type="radio"][value="replaceAll"]').setValue()
 
     const input = wrapper.find('input[type="file"]')
     Object.defineProperty(input.element, 'files', {
@@ -151,18 +177,17 @@ describe('ImportExportView', () => {
       configurable: true,
     })
     await input.trigger('change')
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await getButton(wrapper, '预检').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('预检通过')
       expect(wrapper.text()).toContain('当前数据：2 个分类，3 个标签，4 个服务，5 个地址')
     })
 
-    const importButton = wrapper.findAll('button')[2]!
-    expect(importButton.attributes('disabled')).toBeDefined()
+    expect(getButton(wrapper, '确认导入').attributes('disabled')).toBeDefined()
 
     await wrapper.find('input[type="text"]').setValue('替换全部')
-    expect(wrapper.findAll('button')[2]!.attributes('disabled')).toBeUndefined()
+    expect(getButton(wrapper, '确认导入').attributes('disabled')).toBeUndefined()
   })
 
   it('imports after a successful preview and shows feedback', async () => {
@@ -207,13 +232,13 @@ describe('ImportExportView', () => {
       configurable: true,
     })
     await input.trigger('change')
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await getButton(wrapper, '预检').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('预检通过')
     })
 
-    await wrapper.findAll('button')[2]!.trigger('click')
+    await getButton(wrapper, '确认导入').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('导入完成：1 个服务，2 个地址')
@@ -319,7 +344,7 @@ describe('ImportExportView', () => {
       configurable: true,
     })
     await input.trigger('change')
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await getButton(wrapper, '预检').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('分类冲突')
@@ -328,7 +353,7 @@ describe('ImportExportView', () => {
       expect(wrapper.text()).toContain('跳过冲突并导入')
     })
 
-    await wrapper.findAll('button')[2]!.trigger('click')
+    await getButton(wrapper, '跳过冲突并导入').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('跳过冲突导入')
@@ -338,7 +363,7 @@ describe('ImportExportView', () => {
       expect(wrapper.text()).toContain('Immich')
     })
 
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    await getButton(wrapper, '确认导入').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('导入完成：1 个服务，1 个地址')
@@ -391,12 +416,109 @@ describe('ImportExportView', () => {
       configurable: true,
     })
     await input.trigger('change')
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await getButton(wrapper, '预检').trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('服务 ID 已存在：Immich (item_immich)')
       expect(wrapper.text()).toContain('服务 Immich 的凭据提示可能包含敏感内容')
       expect(wrapper.text()).toContain('跳过冲突并导入')
     })
+  })
+
+  it('ignores a preview response that finishes after another file is selected', async () => {
+    let resolvePreview!: (response: Response) => void
+    const pendingPreview = new Promise<Response>((resolve) => {
+      resolvePreview = resolve
+    })
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => pendingPreview)
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"marker":"A"}')],
+      configurable: true,
+    })
+    await input.trigger('change')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已选择：dockmark.json'))
+    await getButton(wrapper, '预检').trigger('click')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    await wrapper.get('[data-import-dropzone]').trigger('drop', {
+      dataTransfer: { files: [createFile('{"marker":"B"}')] },
+    })
+    await flushPromises()
+    resolvePreview(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: 'additive',
+          summary: { categories: 1, tags: 0, items: 1, endpoints: 0 },
+          issues: [],
+          errors: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('预检通过')
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === '确认导入')).toBe(
+      false,
+    )
+  })
+
+  it('clears a preview when the import mode changes', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+      jsonResponse({
+        ok: true,
+        mode: 'additive',
+        summary: { categories: 1, tags: 0, items: 1, endpoints: 0 },
+        issues: [],
+        errors: [],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"schemaVersion":1}')],
+      configurable: true,
+    })
+    await input.trigger('change')
+    await getButton(wrapper, '预检').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('预检通过'))
+
+    await wrapper.get('input[type="radio"][value="additiveSkipConflicts"]').setValue()
+
+    expect(wrapper.text()).not.toContain('预检通过')
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === '确认导入')).toBe(
+      false,
+    )
+  })
+
+  it('clears the native file input after reading a file', async () => {
+    const wrapper = mountView()
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [createFile('{"schemaVersion":1}')],
+      configurable: true,
+    })
+    let currentValue = 'C:\\fakepath\\dockmark.json'
+    const setValue = vi.fn<(next: string) => void>((next) => {
+      currentValue = next
+    })
+    Object.defineProperty(input.element, 'value', {
+      configurable: true,
+      get: () => currentValue,
+      set: setValue,
+    })
+
+    await input.trigger('change')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已选择：dockmark.json'))
+
+    expect(setValue).toHaveBeenCalledWith('')
+    expect(currentValue).toBe('')
   })
 })

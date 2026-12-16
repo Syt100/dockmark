@@ -3,7 +3,7 @@ withDefaults(
   defineProps<{
     label: string
     rows?: number
-    variant?: 'cards' | 'list'
+    variant?: 'cards' | 'icons' | 'list'
   }>(),
   {
     rows: 5,
@@ -63,8 +63,31 @@ withDefaults(
       </div>
     </div>
 
+    <div
+      v-else-if="variant === 'icons'"
+      class="grid gap-4"
+      data-loading-layout="icons"
+      aria-hidden="true"
+    >
+      <div class="flex gap-2 overflow-hidden">
+        <span v-for="index in 3" :key="index" class="dm-skeleton h-9 w-20 shrink-0"></span>
+      </div>
+      <div
+        class="grid grid-cols-4 gap-x-1.5 gap-y-3 sm:grid-cols-5 sm:gap-x-2 sm:gap-y-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8"
+      >
+        <div
+          v-for="index in 16"
+          :key="index"
+          class="flex min-h-[7.25rem] flex-col items-center gap-2.5 px-1.5 py-3.5 sm:min-h-[8rem]"
+        >
+          <span class="dm-skeleton h-14 w-14 shrink-0"></span>
+          <span class="dm-skeleton h-3 w-4/5"></span>
+        </div>
+      </div>
+    </div>
+
     <template v-else>
-      <div class="dm-list-shell hidden lg:block" data-loading-layout="list" aria-hidden="true">
+      <div class="dm-list-shell hidden xl:block" data-loading-layout="list" aria-hidden="true">
         <div class="dm-list-head flex h-10 items-center px-4">
           <span class="dm-skeleton h-3 w-28"></span>
         </div>
@@ -84,7 +107,7 @@ withDefaults(
         </div>
       </div>
 
-      <div class="grid gap-2 lg:hidden" data-loading-layout="list" aria-hidden="true">
+      <div class="grid gap-2 xl:hidden" data-loading-layout="list" aria-hidden="true">
         <div v-for="index in rows" :key="index" class="dm-mobile-card grid gap-3">
           <div class="flex items-center gap-3">
             <span class="dm-skeleton h-9 w-9 shrink-0"></span>
