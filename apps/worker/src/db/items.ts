@@ -28,14 +28,14 @@ async function listEndpointsForItems(
     return map
   }
 
-  const placeholders = itemIds.map(() => '?').join(', ')
+  // D1 allows at most 100 bound parameters per query; pass the ID list as one JSON parameter.
   const result = await db
     .prepare(
       `SELECT * FROM endpoints
-       WHERE item_id IN (${placeholders})
+       WHERE item_id IN (SELECT value FROM json_each(?))
        ORDER BY sort_order ASC, label COLLATE NOCASE ASC`,
     )
-    .bind(...itemIds)
+    .bind(JSON.stringify(itemIds))
     .all<EndpointRow>()
 
   for (const row of result.results) {
@@ -55,16 +55,16 @@ async function listTagsForItems(db: D1Database, itemIds: string[]): Promise<Map<
     return map
   }
 
-  const placeholders = itemIds.map(() => '?').join(', ')
+  // D1 allows at most 100 bound parameters per query; pass the ID list as one JSON parameter.
   const result = await db
     .prepare(
       `SELECT item_tags.item_id, tags.*
        FROM item_tags
        JOIN tags ON tags.id = item_tags.tag_id
-       WHERE item_tags.item_id IN (${placeholders})
+       WHERE item_tags.item_id IN (SELECT value FROM json_each(?))
        ORDER BY tags.name COLLATE NOCASE ASC`,
     )
-    .bind(...itemIds)
+    .bind(JSON.stringify(itemIds))
     .all<TagRow & { item_id: string }>()
 
   for (const row of result.results) {

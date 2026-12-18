@@ -1,5 +1,13 @@
-import { createId, slugify, type Category, type CategoryInput } from '@dockmark/shared'
+import {
+  createId,
+  resolveCreateSlug,
+  resolveUpdateSlug,
+  type Category,
+  type CategoryInput,
+  type SlugResolution,
+} from '@dockmark/shared'
 
+import { isSlugUniqueConstraintError, slugConflictError } from '../lib/errors'
 import { mapCategory, type CategoryRow } from './rows'
 
 export async function listCategories(db: D1Database): Promise<Category[]> {
@@ -18,10 +26,53 @@ export async function getCategory(db: D1Database, id: string): Promise<Category 
   return row ? mapCategory(row) : null
 }
 
+export async function listCategorySlugs(db: D1Database, excludeId?: string): Promise<string[]> {
+  const categories = await listCategories(db)
+  return categories.filter((category) => category.id !== excludeId).map((category) => category.slug)
+}
+
+export async function resolveCategoryCreateSlug(
+  db: D1Database,
+  input: CategoryInput,
+): Promise<SlugResolution> {
+  return resolveCreateSlug({
+    name: input.name,
+    slug: input.slug,
+    kind: 'category',
+    takenSlugs: await listCategorySlugs(db),
+  })
+}
+
+export async function resolveCategoryUpdateSlug(
+  db: D1Database,
+  existing: Category,
+  input: CategoryInput,
+): Promise<SlugResolution> {
+  return resolveUpdateSlug({
+    name: input.name,
+    slug: input.slug,
+    kind: 'category',
+    currentSlug: existing.slug,
+    otherSlugs: await listCategorySlugs(db, existing.id),
+  })
+}
+
 export async function createCategory(db: D1Database, input: CategoryInput): Promise<Category> {
   const id = createId('cat')
+  const resolution = await resolveCategoryCreateSlug(db, input)
 
-  await db.batch([createCategoryStatement(db, id, input)])
+  if (!resolution.ok) {
+    throw slugConflictError('category', resolution.slug)
+  }
+
+  try {
+    await db.batch([createCategoryStatement(db, id, input, resolution.slug)])
+  } catch (error) {
+    if (isSlugUniqueConstraintError(error, 'category')) {
+      throw slugConflictError('category', resolution.slug)
+    }
+    throw error
+  }
 
   const category = await getCategory(db, id)
 
@@ -36,9 +87,8 @@ export function createCategoryStatement(
   db: D1Database,
   id: string,
   input: CategoryInput,
+  slug: string,
 ): D1PreparedStatement {
-  const slug = input.slug || slugify(input.name)
-
   return db
     .prepare(
       `INSERT INTO categories (id, name, slug, icon, color, sort_order)
@@ -52,10 +102,29 @@ export async function updateCategory(
   id: string,
   input: CategoryInput,
 ): Promise<Category | null> {
-  const result = await updateCategoryStatement(db, id, input).run()
+  const existing = await getCategory(db, id)
 
-  if (result.meta.changes === 0) {
+  if (!existing) {
     return null
+  }
+
+  const resolution = await resolveCategoryUpdateSlug(db, existing, input)
+
+  if (!resolution.ok) {
+    throw slugConflictError('category', resolution.slug)
+  }
+
+  try {
+    const result = await updateCategoryStatement(db, id, input, resolution.slug).run()
+
+    if (result.meta.changes === 0) {
+      return null
+    }
+  } catch (error) {
+    if (isSlugUniqueConstraintError(error, 'category')) {
+      throw slugConflictError('category', resolution.slug)
+    }
+    throw error
   }
 
   return getCategory(db, id)
@@ -65,9 +134,8 @@ export function updateCategoryStatement(
   db: D1Database,
   id: string,
   input: CategoryInput,
+  slug: string,
 ): D1PreparedStatement {
-  const slug = input.slug || slugify(input.name)
-
   return db
     .prepare(
       `UPDATE categories

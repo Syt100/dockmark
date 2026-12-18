@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import type { IconDiscoveryResult, IconType } from '@dockmark/shared'
 
@@ -15,6 +15,10 @@ type IconSourceEndpoint = {
   label: string
   url: string
   isPrimary: boolean
+}
+
+type ActiveDiscovery = {
+  controller: AbortController
 }
 
 const props = defineProps<{
@@ -35,6 +39,7 @@ const error = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const isBrowserFetching = ref(false)
 const isServerFetching = ref(false)
+let activeDiscovery: ActiveDiscovery | null = null
 
 const sourceEndpoints = computed(() =>
   props.endpoints.filter((endpoint) => endpoint.url.trim().length > 0),
@@ -66,6 +71,14 @@ watch(
   { immediate: true },
 )
 
+watch(selectedSourceUrl, () => {
+  cancelDiscovery()
+})
+
+onBeforeUnmount(() => {
+  cancelDiscovery()
+})
+
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`
   return `${Math.round(value / 1024)} KiB`
@@ -79,7 +92,42 @@ function iconDiscoveryError(caught: unknown, fallback: string): string {
   return toChineseError(caught, fallback)
 }
 
+function isAbortError(caught: unknown): boolean {
+  return (
+    (caught instanceof DOMException && caught.name === 'AbortError') ||
+    (caught instanceof Error && caught.name === 'AbortError')
+  )
+}
+
+function beginDiscovery(): { active: ActiveDiscovery; signal: AbortSignal } {
+  activeDiscovery?.controller.abort()
+  const active: ActiveDiscovery = { controller: new AbortController() }
+  activeDiscovery = active
+  return { active, signal: active.controller.signal }
+}
+
+function isCurrent(active: ActiveDiscovery): boolean {
+  return activeDiscovery === active && !active.controller.signal.aborted
+}
+
+function finishDiscovery(active: ActiveDiscovery): void {
+  if (activeDiscovery !== active) return
+  activeDiscovery = null
+  isBrowserFetching.value = false
+  isServerFetching.value = false
+}
+
+function cancelDiscovery(): void {
+  if (!activeDiscovery) return
+  const active = activeDiscovery
+  activeDiscovery = null
+  active.controller.abort()
+  isBrowserFetching.value = false
+  isServerFetching.value = false
+}
+
 function updateIconType(value: string) {
+  cancelDiscovery()
   candidate.value = null
   error.value = null
   feedback.value = null
@@ -94,6 +142,7 @@ function updateIconType(value: string) {
 }
 
 function updateIcon(value: string | number) {
+  cancelDiscovery()
   candidate.value = null
   error.value = null
   feedback.value = null
@@ -106,6 +155,7 @@ async function browserFetch() {
     return
   }
 
+  const { active, signal } = beginDiscovery()
   isBrowserFetching.value = true
   candidate.value = null
   error.value = null
@@ -113,11 +163,15 @@ async function browserFetch() {
 
   try {
     let rejected: ApiError | undefined
-    for await (const discovered of discoverIconInBrowser(selectedSourceUrl.value)) {
+    for await (const discovered of discoverIconInBrowser(selectedSourceUrl.value, signal)) {
+      if (!isCurrent(active)) return
       if (discovered.kind === 'blob') {
         try {
-          candidate.value = await uploadServiceIcon(discovered.blob, discovered.sourceUrl)
+          const uploaded = await uploadServiceIcon(discovered.blob, discovered.sourceUrl, signal)
+          if (!isCurrent(active)) return
+          candidate.value = uploaded
         } catch (caught) {
+          if (!isCurrent(active)) return
           if (!(caught instanceof ApiError && caught.status === 415)) throw caught
           rejected = caught
           continue
@@ -134,12 +188,14 @@ async function browserFetch() {
       }
       return
     }
+    if (!isCurrent(active)) return
     if (rejected) throw rejected
     error.value = '浏览器没有找到可用的网站图标，可能受到跨域或网络策略限制'
   } catch (caught) {
+    if (!isCurrent(active) || isAbortError(caught)) return
     error.value = iconDiscoveryError(caught, '浏览器没有找到可用的网站图标')
   } finally {
-    isBrowserFetching.value = false
+    finishDiscovery(active)
   }
 }
 
@@ -150,17 +206,21 @@ async function serverFetch(direct = false) {
     return
   }
 
+  const { active, signal } = beginDiscovery()
   isServerFetching.value = true
   if (!direct) candidate.value = null
   error.value = null
   feedback.value = null
 
   try {
-    candidate.value = await fetchServiceIcon(url, direct)
+    const fetched = await fetchServiceIcon(url, direct, signal)
+    if (!isCurrent(active)) return
+    candidate.value = fetched
   } catch (caught) {
+    if (!isCurrent(active) || isAbortError(caught)) return
     error.value = iconDiscoveryError(caught, '服务端没有找到可用的网站图标')
   } finally {
-    isServerFetching.value = false
+    finishDiscovery(active)
   }
 }
 
@@ -260,6 +320,15 @@ function acceptCandidate() {
           @click="serverFetch()"
         >
           {{ isServerFetching ? '服务端获取中...' : '服务端获取' }}
+        </AppButton>
+        <AppButton
+          v-if="isFetching"
+          data-icon-fetch-cancel
+          type="button"
+          tone="ghost"
+          @click="cancelDiscovery"
+        >
+          取消获取
         </AppButton>
       </div>
       <p class="text-xs leading-5 text-[var(--dm-text-subtle)]">

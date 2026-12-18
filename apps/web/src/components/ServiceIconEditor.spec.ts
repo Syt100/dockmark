@@ -219,7 +219,10 @@ describe('ServiceIconEditor', () => {
     await buttonByText(wrapper, '浏览器获取').trigger('click')
     await flushPromises()
 
-    expect(discoverIconInBrowser).toHaveBeenCalledWith('https://example.test/app')
+    expect(discoverIconInBrowser).toHaveBeenCalledWith(
+      'https://example.test/app',
+      expect.any(AbortSignal),
+    )
     expect(fetchMock).not.toHaveBeenCalled()
     expect(wrapper.find('[data-icon-candidate]').exists()).toBe(true)
 
@@ -305,5 +308,138 @@ describe('ServiceIconEditor', () => {
 
     expect(wrapper.emitted('update:iconType')?.at(-1)).toEqual(['url'])
     expect(wrapper.emitted('update:icon')?.at(-1)).toEqual([''])
+  })
+
+  it('aborts a pending server request when the user cancels', async () => {
+    let capturedSignal: AbortSignal | undefined
+    const pending = new Promise<Response>(() => {})
+    let callCount = 0
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      callCount += 1
+      capturedSignal = init?.signal ?? undefined
+      return pending
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Grafana', icon: '📊', iconType: 'emoji', endpoints },
+    })
+
+    await buttonByText(wrapper, '服务端获取').trigger('click')
+    expect(callCount).toBe(1)
+    expect(capturedSignal?.aborted).toBe(false)
+    await buttonByText(wrapper, '取消获取').trigger('click')
+
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(wrapper.text()).not.toContain('服务端获取中...')
+    expect(wrapper.find('[data-icon-candidate]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.emitted('update:icon')).toBeUndefined()
+  })
+
+  it('ignores a late result from a superseded request', async () => {
+    const resolvers: Array<(response: Response) => void> = []
+    const signals: AbortSignal[] = []
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      signals.push(init?.signal as AbortSignal)
+      return new Promise<Response>((resolve) => {
+        resolvers.push(resolve)
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Grafana', icon: '📊', iconType: 'emoji', endpoints },
+    })
+
+    await buttonByText(wrapper, '服务端获取').trigger('click')
+    await wrapper.get('select[name="service-icon-source"]').setValue(endpoints[1]!.url)
+    expect(signals[0]?.aborted).toBe(true)
+    await buttonByText(wrapper, '服务端获取').trigger('click')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    const makeCandidate = (key: string, sourceUrl: string) =>
+      Response.json({
+        candidate: {
+          kind: 'managed',
+          iconType: 'r2',
+          icon: `icons/sha256/${key.repeat(64)}.png`,
+          assetUrl: `api/icon-assets/${key}`,
+          sourceUrl,
+          mimeType: 'image/png',
+          byteLength: 64,
+        },
+      })
+    // The older request settles last and must not replace the newer preview.
+    resolvers[1]!(makeCandidate('b', 'https://example.test/new.png'))
+    await flushPromises()
+    resolvers[0]!(makeCandidate('a', 'https://example.test/stale.png'))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('https://example.test/new.png')
+    expect(wrapper.text()).not.toContain('https://example.test/stale.png')
+    expect(wrapper.text()).not.toContain('服务端获取中...')
+  })
+
+  it('aborts pending discovery when the editor unmounts', async () => {
+    let signal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((_input, init) => {
+        signal = init?.signal ?? undefined
+        return new Promise<Response>(() => {})
+      }),
+    )
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Grafana', icon: '📊', iconType: 'emoji', endpoints },
+    })
+    await buttonByText(wrapper, '服务端获取').trigger('click')
+    expect(signal?.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('cancels pending discovery when the icon is changed manually', async () => {
+    let signal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((_input, init) => {
+        signal = init?.signal ?? undefined
+        return new Promise<Response>(() => {})
+      }),
+    )
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Grafana', icon: '📊', iconType: 'emoji', endpoints },
+    })
+    await buttonByText(wrapper, '服务端获取').trigger('click')
+    expect(signal?.aborted).toBe(false)
+    await wrapper.get('input[name="service-icon-value"]').setValue('🖼️')
+    expect(signal?.aborted).toBe(true)
+    expect(wrapper.text()).not.toContain('服务端获取中...')
+  })
+
+  it('passes the cancel signal into browser discovery and stops on abort', async () => {
+    let release!: () => void
+    vi.mocked(discoverIconInBrowser).mockImplementation(async function* (_url, signal) {
+      await new Promise<void>((resolve) => {
+        release = resolve
+        signal?.addEventListener('abort', () => resolve(), { once: true })
+      })
+      if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
+      yield { kind: 'external' as const, sourceUrl: 'https://example.test/late.ico' }
+    })
+    const wrapper = mount(ServiceIconEditor, {
+      props: { name: 'Grafana', icon: '', iconType: 'favicon', endpoints },
+    })
+    await buttonByText(wrapper, '浏览器获取').trigger('click')
+    await buttonByText(wrapper, '取消获取').trigger('click')
+    release()
+    await flushPromises()
+
+    expect(discoverIconInBrowser).toHaveBeenCalledWith(
+      'https://example.test/app',
+      expect.any(AbortSignal),
+    )
+    expect(wrapper.find('[data-icon-candidate]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('浏览器获取中...')
   })
 })

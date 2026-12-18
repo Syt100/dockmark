@@ -127,6 +127,7 @@
 - 写操作不依赖 KV 删除通配符；优先递增版本或写入新 key。
 - 缓存 miss 时从 D1 重建。
 - D1 返回的数据始终比 KV 更权威。
+- 保留 `/api/nav` 和版本化失效机制，兼容现有调用方式。每次请求只读取一次版本，并在同一版本下回填缓存，避免把旧数据写入新版本。
 
 ## 9. 分页与搜索
 
@@ -159,6 +160,8 @@
 ### 导出
 
 `GET /api/import-export/export`
+
+默认包含托管图标。传入 `?includeAssets=false` 可导出不含托管图标的 v1 记录，恢复后相关服务使用 favicon。记录超限时该模式返回 400。默认导出在没有托管图标且记录超限时保留全部原始数据，文件名以 `dockmark-raw-` 开头，响应头为 `X-Dockmark-Export-Warning: exceeds-import-limits`，文件无法直接一次导入。
 
 返回 Dockmark JSON 文档：
 

@@ -143,6 +143,8 @@ function restoreStoreState(store: Store, snapshot: Store): void {
   store.failNextNavCacheVersionIncrement = snapshot.failNextNavCacheVersionIncrement
 }
 
+const maxBoundParameters = 100
+
 class MockStatement {
   private values: unknown[] = []
 
@@ -154,6 +156,25 @@ class MockStatement {
   bind(...values: unknown[]): MockStatement {
     this.values = values
     return this
+  }
+
+  // Mirrors D1's 100 bound parameter limit so regressions to placeholder lists fail loudly.
+  private jsonValues(): Set<string> {
+    let parsed: unknown
+
+    try {
+      parsed = JSON.parse(this.values[0] as string)
+    } catch {
+      throw new Error(
+        'Mock D1 expected one JSON string array parameter for json_each(?); placeholder IN lists are not supported',
+      )
+    }
+
+    if (!Array.isArray(parsed) || parsed.some((value) => typeof value !== 'string')) {
+      throw new Error('Mock D1 expected a JSON string array parameter for json_each(?)')
+    }
+
+    return new Set(parsed)
   }
 
   async first<T>(): Promise<T | null> {
@@ -176,6 +197,12 @@ class MockStatement {
 
   execute(): StatementResult {
     const sql = this.sql.replace(/\s+/g, ' ').trim()
+
+    if (this.values.length > maxBoundParameters) {
+      throw new Error(
+        `D1_ERROR: too many SQL variables: ${this.values.length} bound parameters exceeds the limit of ${maxBoundParameters}`,
+      )
+    }
 
     if (sql.startsWith('SELECT value FROM app_metadata')) {
       const value = this.store.metadata.get(this.values[0] as string)
@@ -326,7 +353,7 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT id AS value FROM categories WHERE id')) {
-      const ids = new Set(this.values as string[])
+      const ids = this.jsonValues()
       return {
         results: this.store.categories
           .filter((category) => ids.has(category.id))
@@ -335,7 +362,7 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT slug AS value FROM categories WHERE slug')) {
-      const slugs = new Set(this.values as string[])
+      const slugs = this.jsonValues()
       return {
         results: this.store.categories
           .filter((category) => slugs.has(category.slug))
@@ -415,14 +442,14 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT id AS value FROM tags WHERE id')) {
-      const ids = new Set(this.values as string[])
+      const ids = this.jsonValues()
       return {
         results: this.store.tags.filter((tag) => ids.has(tag.id)).map((tag) => ({ value: tag.id })),
       }
     }
 
     if (sql.startsWith('SELECT name AS value FROM tags WHERE name')) {
-      const names = new Set(this.values as string[])
+      const names = this.jsonValues()
       return {
         results: this.store.tags
           .filter((tag) => names.has(tag.name))
@@ -431,7 +458,7 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT slug AS value FROM tags WHERE slug')) {
-      const slugs = new Set(this.values as string[])
+      const slugs = this.jsonValues()
       return {
         results: this.store.tags
           .filter((tag) => slugs.has(tag.slug))
@@ -503,7 +530,7 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT id AS value FROM items WHERE id')) {
-      const ids = new Set(this.values as string[])
+      const ids = this.jsonValues()
       return {
         results: this.store.items
           .filter((item) => ids.has(item.id))
@@ -593,7 +620,7 @@ class MockStatement {
     }
 
     if (sql.startsWith('SELECT id AS value FROM endpoints WHERE id')) {
-      const ids = new Set(this.values as string[])
+      const ids = this.jsonValues()
       return {
         results: this.store.endpoints
           .filter((endpoint) => ids.has(endpoint.id))
@@ -653,8 +680,10 @@ class MockStatement {
       return { meta: { changes: exists ? 0 : 1 } }
     }
 
-    if (sql.startsWith('SELECT * FROM endpoints WHERE item_id IN')) {
-      const ids = new Set(this.values as string[])
+    if (
+      sql.startsWith('SELECT * FROM endpoints WHERE item_id IN (SELECT value FROM json_each(?))')
+    ) {
+      const ids = this.jsonValues()
       return {
         results: sortByOrderAndName(
           this.store.endpoints.filter((endpoint) => ids.has(endpoint.item_id)),
@@ -662,8 +691,12 @@ class MockStatement {
       }
     }
 
-    if (sql.startsWith('SELECT item_tags.item_id, tags.*')) {
-      const ids = new Set(this.values as string[])
+    if (
+      sql.startsWith(
+        'SELECT item_tags.item_id, tags.* FROM item_tags JOIN tags ON tags.id = item_tags.tag_id WHERE item_tags.item_id IN (SELECT value FROM json_each(?))',
+      )
+    ) {
+      const ids = this.jsonValues()
       return {
         results: this.store.itemTags
           .filter((link) => ids.has(link.item_id))
@@ -671,7 +704,8 @@ class MockStatement {
             item_id: link.item_id,
             ...this.store.tags.find((tag) => tag.id === link.tag_id),
           }))
-          .filter((row) => row.id),
+          .filter((row) => row.id)
+          .sort((left, right) => (left.name ?? '').localeCompare(right.name ?? '')),
       }
     }
 

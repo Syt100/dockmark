@@ -15,7 +15,6 @@ import type {
   IconDiscoveryResponse,
   ImportPreviewResponse,
   ImportResultResponse,
-  NavResponse,
   ServiceItem,
   ServiceItemInput,
   Tag,
@@ -133,10 +132,6 @@ export async function fetchCurrentUser(): Promise<AuthUserResponse> {
   return request<AuthUserResponse>('/api/auth/me')
 }
 
-export async function fetchNavigation(): Promise<NavResponse> {
-  return request<NavResponse>('/api/nav')
-}
-
 export async function fetchCategories(): Promise<Category[]> {
   const body = await request<{ categories: Category[] }>('/api/categories')
   return body.categories
@@ -227,10 +222,15 @@ export async function deleteItem(id: string): Promise<void> {
   await request<void>(`/api/items/${id}`, { method: 'DELETE' })
 }
 
-export async function fetchServiceIcon(url: string, direct = false): Promise<IconDiscoveryResult> {
+export async function fetchServiceIcon(
+  url: string,
+  direct = false,
+  signal?: AbortSignal,
+): Promise<IconDiscoveryResult> {
   const { candidate } = await jsonRequest<IconDiscoveryResponse>('/api/icons/fetch', {
     method: 'POST',
     body: { url, ...(direct ? { direct } : {}) },
+    ...(signal ? { signal } : {}),
   })
   return candidate
 }
@@ -238,6 +238,7 @@ export async function fetchServiceIcon(url: string, direct = false): Promise<Ico
 export async function uploadServiceIcon(
   blob: Blob,
   sourceUrl: string,
+  signal?: AbortSignal,
 ): Promise<IconDiscoveryResult> {
   const form = new FormData()
   form.set('file', blob, 'service-icon')
@@ -246,6 +247,7 @@ export async function uploadServiceIcon(
   const response = await fetch('/api/icons/upload', {
     method: 'POST',
     body: form,
+    ...(signal ? { signal } : {}),
   })
 
   if (!response.ok) {
@@ -256,8 +258,15 @@ export async function uploadServiceIcon(
   return candidate
 }
 
-export async function exportDockmarkData(): Promise<DockmarkPortableExportDocument> {
-  return request<DockmarkPortableExportDocument>('/api/import-export/export')
+export type DockmarkExportOptions = {
+  includeAssets?: boolean
+}
+
+export async function exportDockmarkData(
+  options: DockmarkExportOptions = {},
+): Promise<DockmarkPortableExportDocument> {
+  const query = options.includeAssets === false ? '?includeAssets=false' : ''
+  return request<DockmarkPortableExportDocument>(`/api/import-export/export${query}`)
 }
 
 export async function previewDockmarkImport(

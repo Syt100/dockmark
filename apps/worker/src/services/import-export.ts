@@ -50,10 +50,6 @@ type Store = {
 
 const emptySummary: ImportSummary = { categories: 0, tags: 0, items: 0, endpoints: 0 }
 
-function placeholders(values: string[]): string {
-  return values.map(() => '?').join(', ')
-}
-
 async function existingValues(
   db: D1Database,
   sqlPrefix: string,
@@ -63,9 +59,11 @@ async function existingValues(
     return new Set()
   }
 
+  // One JSON parameter keeps conflict checks at one query per field for any record count
+  // and stays under D1's 100-bound-parameter limit.
   const result = await db
-    .prepare(`${sqlPrefix} IN (${placeholders(values)})`)
-    .bind(...values)
+    .prepare(`${sqlPrefix} IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(values))
     .all<ConflictRow>()
 
   return new Set(result.results.map((row) => row.value))

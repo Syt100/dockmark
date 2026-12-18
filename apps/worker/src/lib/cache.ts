@@ -16,10 +16,6 @@ export async function getNavCacheVersion(db: D1Database): Promise<number> {
     : NAV_CACHE_VERSION_BASELINE
 }
 
-export async function incrementNavCacheVersion(db: D1Database): Promise<void> {
-  await navCacheVersionIncrementStatement(db).run()
-}
-
 export function navCacheVersionIncrementStatement(db: D1Database): D1PreparedStatement {
   return db
     .prepare(
@@ -33,10 +29,9 @@ export function navCacheVersionIncrementStatement(db: D1Database): D1PreparedSta
 }
 
 export async function getCachedNavigation(
-  db: D1Database,
   kv: KVNamespace,
+  version: number,
 ): Promise<NavResponse | null> {
-  const version = await getNavCacheVersion(db)
   const value = await kv.get(`nav:home:v${version}`)
 
   if (!value) {
@@ -47,11 +42,10 @@ export async function getCachedNavigation(
 }
 
 export async function putCachedNavigation(
-  db: D1Database,
   kv: KVNamespace,
+  version: number,
   payload: NavResponse,
 ): Promise<void> {
-  const version = await getNavCacheVersion(db)
   await kv.put(`nav:home:v${version}`, JSON.stringify(payload), {
     expirationTtl: NAV_CACHE_TTL_SECONDS,
   })

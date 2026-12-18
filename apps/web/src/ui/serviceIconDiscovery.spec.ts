@@ -111,4 +111,37 @@ describe('browser service icon discovery', () => {
     expect(probedUrls).toContain('https://example.test/declared.png')
     expect(probedUrls).not.toContain('https://example.test/late.png')
   })
+
+  it('forwards the abort signal to fetches and stops with an AbortError when cancelled', async () => {
+    const signals: AbortSignal[] = []
+    const controller = new AbortController()
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      signals.push(init?.signal as AbortSignal)
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const probe = vi.fn<(url: string) => void>()
+    vi.stubGlobal('Image', probe)
+
+    const next = discoverIconInBrowser('https://example.test/app', controller.signal).next()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    controller.abort()
+    await expect(next).rejects.toMatchObject({ name: 'AbortError' })
+    // The cancellation must not be treated as a CORS failure that falls back to probes.
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch or probe once the signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const fetchMock = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      discoverIconInBrowser('https://example.test/app', controller.signal).next(),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

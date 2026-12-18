@@ -41,8 +41,84 @@ const diagnosticTypes = new Set([
 // Only emit fixed labels and HTTP status codes. Upstream values can contain secrets.
 function failureLabel(error: unknown) {
   if (error instanceof IconDiscoveryError) return 'validation'
+  if (error instanceof IconDiscoveryTimeoutError) return 'timeout'
   if (error instanceof DOMException && error.name === 'TimeoutError') return 'timeout'
   return 'request-error'
+}
+
+export class IconDiscoveryTimeoutError extends Error {
+  constructor() {
+    super('图标获取超时，请稍后重试或改用“浏览器获取”')
+    this.name = 'IconTimeoutError'
+  }
+}
+
+export type IconDiscoveryOptions = {
+  signal?: AbortSignal
+  overallTimeoutMs?: number
+}
+
+export type DiscoveryDeadline = {
+  signal: AbortSignal
+  deadlineAt: number
+}
+
+function assertNotExpired(deadline: DiscoveryDeadline): void {
+  if (deadline.signal.aborted) throw abortReason(deadline.signal)
+  if (Date.now() >= deadline.deadlineAt) throw new IconDiscoveryTimeoutError()
+}
+
+const responseSignals = new WeakMap<Response, AbortSignal>()
+
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason
+  if (reason instanceof Error) return reason
+  if (typeof DOMException !== 'undefined' && reason instanceof DOMException) {
+    return reason as unknown as Error
+  }
+  return new DOMException('The operation was aborted', 'AbortError')
+}
+
+function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal {
+  const active = signals.filter((signal): signal is AbortSignal => Boolean(signal))
+  if (active.length === 1) return active[0]!
+  const controller = new AbortController()
+  for (const signal of active) {
+    if (signal.aborted) {
+      controller.abort(signal.reason)
+      break
+    }
+    signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true })
+  }
+  return controller.signal
+}
+
+function createDeadline(
+  external?: AbortSignal,
+  totalMs: number = automaticIconLimits.overallTimeoutMs,
+): DiscoveryDeadline & { dispose: () => void } {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new IconDiscoveryTimeoutError()), totalMs)
+  const onExternalAbort = () => controller.abort(new DOMException('图标获取已取消', 'AbortError'))
+
+  if (external) {
+    if (external.aborted) onExternalAbort()
+    else external.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  return {
+    signal: controller.signal,
+    deadlineAt: Date.now() + totalMs,
+    dispose() {
+      clearTimeout(timer)
+      external?.removeEventListener('abort', onExternalAbort)
+    },
+  }
+}
+
+function hopSignal(deadline: DiscoveryDeadline): AbortSignal {
+  assertNotExpired(deadline)
+  return combineSignals(deadline.signal, AbortSignal.timeout(automaticIconLimits.timeoutMs))
 }
 
 export function assertSafeExternalUrl(value: string): URL {
@@ -147,6 +223,11 @@ export async function fetchSafeExternal(
   let current = assertSafeExternalUrl(String(input))
 
   for (let redirects = 0; ; redirects += 1) {
+    if (init.signal?.aborted) throw abortReason(init.signal)
+    const signal = combineSignals(
+      init.signal ?? undefined,
+      AbortSignal.timeout(automaticIconLimits.timeoutMs),
+    )
     const response = await fetch(current, {
       ...init,
       redirect: 'manual',
@@ -156,8 +237,9 @@ export async function fetchSafeExternal(
         'user-agent': 'Dockmark/1.0 service-icon-discovery',
         ...init.headers,
       },
-      signal: AbortSignal.timeout(automaticIconLimits.timeoutMs),
+      signal,
     })
+    responseSignals.set(response, signal)
 
     if (trace) {
       const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
@@ -166,6 +248,7 @@ export async function fetchSafeExternal(
     if (!redirectStatuses.has(response.status)) {
       return response
     }
+    await response.body?.cancel().catch(() => {})
 
     if (redirects >= automaticIconLimits.maxRedirects) {
       throw new IconDiscoveryError('图标来源重定向次数过多')
@@ -180,14 +263,49 @@ export async function fetchSafeExternal(
   }
 }
 
-export async function readBoundedBytes(response: Response, limit: number): Promise<Uint8Array> {
+function readWithSignal(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal | undefined,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (!signal) return reader.read()
+  if (signal.aborted) return Promise.reject(abortReason(signal))
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      void reader.cancel().catch(() => {})
+      reject(abortReason(signal))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    reader.read().then(
+      (result) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(result)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+export async function readBoundedBytes(
+  response: Response,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const effectiveSignal = signal ?? responseSignals.get(response)
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
   if (Number.isFinite(declaredLength) && declaredLength > limit) {
     throw new IconDiscoveryError(`响应内容超过 ${limit} 字节限制`)
   }
 
   if (!response.body) {
-    return new Uint8Array(await response.arrayBuffer())
+    const bytes = await new Uint8Array(await response.arrayBuffer())
+    if (bytes.byteLength > limit) {
+      throw new IconDiscoveryError(`响应内容超过 ${limit} 字节限制`)
+    }
+    return bytes
   }
 
   const reader = response.body.getReader()
@@ -196,7 +314,7 @@ export async function readBoundedBytes(response: Response, limit: number): Promi
 
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      const { done, value } = await readWithSignal(reader, effectiveSignal)
       if (done) break
       if (!value) continue
 
@@ -208,7 +326,11 @@ export async function readBoundedBytes(response: Response, limit: number): Promi
       chunks.push(value)
     }
   } finally {
-    reader.releaseLock()
+    try {
+      reader.releaseLock()
+    } catch {
+      // The reader may already be locked by cancellation.
+    }
   }
 
   const output = new Uint8Array(total)
@@ -220,11 +342,20 @@ export async function readBoundedBytes(response: Response, limit: number): Promi
   return output
 }
 
-async function readBoundedText(response: Response, limit: number): Promise<string> {
-  return new TextDecoder().decode(await readBoundedBytes(response, limit))
+async function readBoundedText(
+  response: Response,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  return new TextDecoder().decode(await readBoundedBytes(response, limit, signal))
 }
 
-export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
+export async function discoverHtmlCandidates(
+  response: Response,
+  pageUrl: URL,
+  signal?: AbortSignal,
+) {
+  const effectiveSignal = signal ?? responseSignals.get(response)
   const candidates: IconCandidate[] = []
   const manifestUrls: string[] = []
   const input = response.body?.getReader()
@@ -235,8 +366,12 @@ export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
   const prefix = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
+        if (effectiveSignal?.aborted) {
+          controller.error(abortReason(effectiveSignal))
+          return
+        }
         if (!remaining || done) return controller.close()
-        const chunk = await input.read()
+        const chunk = await readWithSignal(input, effectiveSignal)
         if (chunk.done) return controller.close()
         const part = chunk.value.subarray(0, remaining)
         remaining -= part.byteLength
@@ -294,7 +429,11 @@ export async function discoverHtmlCandidates(response: Response, pageUrl: URL) {
       )
   } finally {
     await input.cancel().catch(() => {})
-    input.releaseLock()
+    try {
+      input.releaseLock()
+    } catch {
+      // The reader may already be locked by cancellation.
+    }
   }
   return { candidates, manifestUrls, truncated: !done && !remaining }
 }
@@ -358,6 +497,7 @@ export async function storeManagedIcon(
   bucket: IconBucket,
   bytes: Uint8Array,
   sourceUrl: string,
+  signal?: AbortSignal,
 ): Promise<ManagedIconDiscoveryResult> {
   if (bytes.byteLength === 0 || bytes.byteLength > automaticIconLimits.maxIconBytes) {
     throw new IconDiscoveryError(`图标大小必须在 1 到 ${automaticIconLimits.maxIconBytes} 字节之间`)
@@ -380,8 +520,10 @@ export async function storeManagedIcon(
   const hash = bytesToHex(await crypto.subtle.digest('SHA-256', digestInput))
   const key = managedIconKey(hash, mimeType)
 
+  if (signal?.aborted) throw abortReason(signal)
   const existing = await bucket.head(key)
   if (!existing) {
+    if (signal?.aborted) throw abortReason(signal)
     await bucket.put(key, bytes, {
       httpMetadata: { contentType: mimeType },
     })
@@ -398,13 +540,14 @@ export async function storeManagedIcon(
   }
 }
 
-async function tryStoreCandidate(
-  bucket: IconBucket,
+type DownloadedIcon = { bytes: Uint8Array; source: string }
+
+async function downloadCandidate(
   candidate: IconCandidate,
+  signal: AbortSignal,
+  deadline: DiscoveryDeadline,
   trace?: IconTrace,
-): Promise<ManagedIconDiscoveryResult | null> {
-  let bytes: Uint8Array
-  let source: string
+): Promise<DownloadedIcon | null> {
   try {
     const response = await fetchSafeExternal(
       candidate.url,
@@ -412,14 +555,17 @@ async function tryStoreCandidate(
         headers: {
           accept: 'image/svg+xml,image/webp,image/png,image/jpeg,image/gif,image/x-icon,*/*;q=0.5',
         },
+        signal,
       },
       trace,
     )
     if (!response.ok) return null
 
-    bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
-    source = response.url || candidate.url
+    const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
+    if (deadline.signal.aborted) throw abortReason(deadline.signal)
+    return { bytes, source: response.url || candidate.url }
   } catch (error) {
+    if (signal.aborted && !(error instanceof IconDiscoveryTimeoutError)) return null
     trace?.(failureLabel(error))
     if (
       error instanceof TypeError ||
@@ -429,14 +575,103 @@ async function tryStoreCandidate(
       return null
     throw error
   }
-  try {
-    return await storeManagedIcon(bucket, bytes, source)
-  } catch (error) {
-    trace?.(failureLabel(error))
-    if (error instanceof IconDiscoveryError) {
-      return null
+}
+
+function raceSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortReason(signal))
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReason(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+/**
+ * Evaluates ranked candidates with a bounded number of concurrent downloads.
+ * Selection follows rank order: a lower-priority result is never chosen while
+ * a higher-priority candidate is still pending. Once a winner is found, all
+ * remaining in-flight requests are aborted.
+ */
+async function selectCandidate(
+  bucket: IconBucket,
+  candidates: IconCandidate[],
+  deadline: DiscoveryDeadline,
+  stage: (name: string) => IconTrace | undefined,
+): Promise<ManagedIconDiscoveryResult | null> {
+  if (candidates.length === 0) return null
+
+  const search = new AbortController()
+  const onDeadline = () => search.abort(new IconDiscoveryTimeoutError())
+  if (deadline.signal.aborted) onDeadline()
+  else deadline.signal.addEventListener('abort', onDeadline, { once: true })
+
+  const concurrency = Math.max(1, automaticIconLimits.iconFetchConcurrency)
+  const slots: Array<Promise<DownloadedIcon | null>> = []
+
+  const start = (candidate: IconCandidate) => {
+    try {
+      assertNotExpired(deadline)
+    } catch (error) {
+      const slot = Promise.reject(error)
+      slot.catch(() => {})
+      slots.push(slot)
+      return
     }
-    throw error
+    const slot = downloadCandidate(
+      candidate,
+      search.signal,
+      deadline,
+      stage(candidate.source),
+    ).catch((error: unknown) => {
+      if (deadline.signal.aborted) throw new IconDiscoveryTimeoutError()
+      if (search.signal.aborted && !(error instanceof IconDiscoveryError)) return null
+      throw error
+    })
+    // Avoid unhandled rejections if we stop awaiting a lower-ranked slot.
+    slot.catch(() => {})
+    slots.push(slot)
+  }
+
+  try {
+    let next = 0
+    while (next < candidates.length && next < concurrency) {
+      start(candidates[next]!)
+      next += 1
+    }
+
+    for (let index = 0; index < slots.length; index += 1) {
+      const downloaded = await raceSignal(slots[index]!, deadline.signal)
+      slots[index] = Promise.resolve(null)
+      if (downloaded) {
+        assertNotExpired(deadline)
+        try {
+          return await raceSignal(
+            storeManagedIcon(bucket, downloaded.bytes, downloaded.source, deadline.signal),
+            deadline.signal,
+          )
+        } catch (error) {
+          stage(candidates[index]!.source)?.(failureLabel(error))
+          if (deadline.signal.aborted || !(error instanceof IconDiscoveryError)) throw error
+        }
+      }
+      // Keep the pipeline full with the next ranked candidate, if any.
+      if (next < candidates.length && !search.signal.aborted) {
+        start(candidates[next]!)
+        next += 1
+      }
+    }
+    return null
+  } finally {
+    search.abort(new DOMException('图标候选已取消', 'AbortError'))
+    deadline.signal.removeEventListener('abort', onDeadline)
   }
 }
 
@@ -445,94 +680,117 @@ export async function discoverAndStoreIcon(
   sourceUrl: string,
   trace?: IconTrace,
   direct = false,
+  options: IconDiscoveryOptions = {},
 ): Promise<ManagedIconDiscoveryResult> {
-  const stage = (name: string) => trace && ((event: string) => trace(`${name} ${event}`))
   const pageUrl = assertSafeExternalUrl(sourceUrl)
-  const response = await fetchSafeExternal(
-    pageUrl,
-    {
-      headers: {
-        accept: direct
-          ? 'image/svg+xml,image/png,image/webp,image/jpeg,image/gif,image/x-icon,*/*;q=0.5'
-          : 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5',
+  const deadline = createDeadline(options.signal, options.overallTimeoutMs)
+  const stage = (name: string): IconTrace | undefined =>
+    trace && ((event: string) => trace(`${name} ${event}`))
+
+  try {
+    const response = await fetchSafeExternal(
+      pageUrl,
+      {
+        headers: {
+          accept: direct
+            ? 'image/svg+xml,image/png,image/webp,image/jpeg,image/gif,image/x-icon,*/*;q=0.5'
+            : 'text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5',
+        },
+        signal: hopSignal(deadline),
       },
-    },
-    stage('page'),
-  )
+      stage('page'),
+    )
 
-  if (response.ok) {
-    const contentType =
-      (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
-    if (contentType.startsWith('image/') || direct) {
-      const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
-      return storeManagedIcon(bucket, bytes, response.url || pageUrl.toString())
-    }
-  }
-
-  if (direct) {
-    throw new IconDiscoveryError(`图片下载失败（HTTP ${response.status}），可保留外部图标`)
-  }
-  let truncated = false
-  const effectivePageUrl = assertSafeExternalUrl(response.url || pageUrl.toString())
-  const candidates: IconCandidate[] = []
-
-  if (response.ok) {
-    try {
-      const discovered = await discoverHtmlCandidates(response, effectivePageUrl)
-      truncated = discovered.truncated
-      trace?.(
-        truncated
-          ? 'page limit'
-          : discovered.candidates.length
-            ? 'page declared'
-            : 'page undeclared',
-      )
-      candidates.push(...discovered.candidates)
-
-      for (const manifestUrl of discovered.manifestUrls) {
-        try {
-          const manifestResponse = await fetchSafeExternal(
-            manifestUrl,
-            {
-              headers: { accept: 'application/manifest+json,application/json,*/*;q=0.5' },
-            },
-            stage('manifest'),
-          )
-          if (!manifestResponse.ok) continue
-          const manifestText = await readBoundedText(
-            manifestResponse,
-            automaticIconLimits.maxManifestBytes,
-          )
-          candidates.push(
-            ...discoverManifestCandidates(
-              JSON.parse(manifestText),
-              new URL(manifestResponse.url || manifestUrl),
-            ),
-          )
-        } catch (error) {
-          trace?.(`manifest ${failureLabel(error)}`)
-          // Manifest discovery is optional; conventional candidates still apply.
-        }
+    if (response.ok) {
+      const contentType =
+        (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+      if (contentType.startsWith('image/') || direct) {
+        const bytes = await readBoundedBytes(response, automaticIconLimits.maxIconBytes)
+        if (deadline.signal.aborted) throw abortReason(deadline.signal)
+        return await raceSignal(
+          storeManagedIcon(bucket, bytes, response.url || pageUrl.toString(), deadline.signal),
+          deadline.signal,
+        )
       }
-    } catch (error) {
-      trace?.(`page ${failureLabel(error)}`)
-      if (!(error instanceof IconDiscoveryError)) throw error
     }
-  }
 
-  candidates.push(...conventionalCandidates(effectivePageUrl))
+    if (direct) {
+      throw new IconDiscoveryError(`图片下载失败（HTTP ${response.status}），可保留外部图标`)
+    }
+    let truncated = false
+    const effectivePageUrl = assertSafeExternalUrl(response.url || pageUrl.toString())
+    const candidates: IconCandidate[] = []
 
-  for (const candidate of rankIconCandidates(candidates)) {
-    const result = await tryStoreCandidate(bucket, candidate, stage(candidate.source))
+    if (response.ok) {
+      try {
+        const discovered = await discoverHtmlCandidates(response, effectivePageUrl)
+        truncated = discovered.truncated
+        trace?.(
+          truncated
+            ? 'page limit'
+            : discovered.candidates.length
+              ? 'page declared'
+              : 'page undeclared',
+        )
+        candidates.push(...discovered.candidates)
+
+        for (const manifestUrl of discovered.manifestUrls) {
+          try {
+            const manifestResponse = await fetchSafeExternal(
+              manifestUrl,
+              {
+                headers: { accept: 'application/manifest+json,application/json,*/*;q=0.5' },
+                signal: hopSignal(deadline),
+              },
+              stage('manifest'),
+            )
+            if (!manifestResponse.ok) continue
+            const manifestText = await readBoundedText(
+              manifestResponse,
+              automaticIconLimits.maxManifestBytes,
+            )
+            candidates.push(
+              ...discoverManifestCandidates(
+                JSON.parse(manifestText),
+                new URL(manifestResponse.url || manifestUrl),
+              ),
+            )
+          } catch (error) {
+            if (deadline.signal.aborted) throw new IconDiscoveryTimeoutError()
+            trace?.(`manifest ${failureLabel(error)}`)
+            // Manifest discovery is optional; conventional candidates still apply.
+          }
+        }
+      } catch (error) {
+        if (deadline.signal.aborted) throw new IconDiscoveryTimeoutError()
+        trace?.(`page ${failureLabel(error)}`)
+        if (!(error instanceof IconDiscoveryError)) throw error
+      }
+    }
+
+    candidates.push(...conventionalCandidates(effectivePageUrl))
+
+    const result = await selectCandidate(bucket, rankIconCandidates(candidates), deadline, stage)
     if (result) return result
-  }
+    if (deadline.signal.aborted) throw new IconDiscoveryTimeoutError()
 
-  if (response.status === 403) {
-    throw new IconDiscoveryError('目标网站拒绝了服务端请求（HTTP 403），请尝试“浏览器获取”')
+    if (response.status === 403) {
+      throw new IconDiscoveryError('目标网站拒绝了服务端请求（HTTP 403），请尝试“浏览器获取”')
+    }
+    if (truncated)
+      throw new IconDiscoveryError('网页头部超过读取限制，未找到可用图标，请尝试“浏览器获取”')
+    if (!response.ok && response.status !== 404)
+      throw new IconDiscoveryError(`网页请求失败（HTTP ${response.status}），请尝试“浏览器获取”`)
+    throw new IconDiscoveryError('没有找到可用的网站图标，请尝试“浏览器获取”或填写图片 URL')
+  } catch (error) {
+    if (deadline.signal.aborted) {
+      const reason = abortReason(deadline.signal)
+      if (reason instanceof IconDiscoveryTimeoutError || reason.name === 'AbortError') {
+        throw reason
+      }
+    }
+    throw error
+  } finally {
+    deadline.dispose()
   }
-  if (truncated)
-    throw new IconDiscoveryError('网页头部超过读取限制，未找到可用图标，请尝试“浏览器获取”')
-  if (!response.ok && response.status !== 404)
-    throw new IconDiscoveryError(`网页请求失败（HTTP ${response.status}），请尝试“浏览器获取”`)
-  throw new IconDiscoveryError('没有找到可用的网站图标，请尝试“浏览器获取”或填写图片 URL')
 }

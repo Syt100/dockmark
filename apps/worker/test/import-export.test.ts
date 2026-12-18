@@ -502,4 +502,221 @@ describe('import/export API', () => {
     expect(imported.status).toBe(400)
     expect(env.__testStore.categories).toHaveLength(0)
   })
+
+  it.each([99, 100, 101, 500])(
+    'previews additive conflicts beyond the D1 parameter limit for %i categories and endpoints',
+    async (count) => {
+      const env = createMockEnv()
+      const categories = Array.from({ length: count }, (_, index) => ({
+        id: `cat_${index}`,
+        name: `Category ${index}`,
+        slug: `category-${index}`,
+        icon: null,
+        color: null,
+        sortOrder: index,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }))
+      const items = Array.from({ length: count }, (_, index) => ({
+        id: `item_${index}`,
+        categoryId: null,
+        name: `Item ${index}`,
+        description: null,
+        icon: null,
+        iconType: 'favicon' as const,
+        credentialHint: null,
+        note: null,
+        status: 'active' as const,
+        sortOrder: index,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        endpoints: [
+          {
+            id: `end_${index}_primary`,
+            label: 'Public',
+            url: `https://item-${index}.example.com`,
+            kind: 'public' as const,
+            isPrimary: true,
+            sortOrder: 0,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          },
+          {
+            id: `end_${index}_backup`,
+            label: 'Backup',
+            url: `https://backup-${index}.example.com`,
+            kind: 'backup' as const,
+            isPrimary: false,
+            sortOrder: 1,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          },
+        ],
+        tagIds: [],
+      }))
+
+      expect((await importRequest(env, 'additive', document({ categories, items }))).status).toBe(
+        200,
+      )
+
+      const preview = await app.request(
+        '/api/import-export/preview',
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ mode: 'additive', document: document({ categories, items }) }),
+        },
+        env,
+      )
+      expect(preview.status).toBe(200)
+      const body = (await json(preview)) as { ok: boolean; errors: string[]; issues: unknown[] }
+      expect(body.ok).toBe(false)
+      expect(body.errors).toHaveLength(count * 5 + 3)
+      expect(body.errors).toContain(`分类 ID 已存在：Category 0 (cat_0)`)
+      expect(body.errors).toContain(
+        `分类 slug 已存在：Category ${count - 1} (category-${count - 1})`,
+      )
+      expect(body.errors).toContain(`标签 ID 已存在：Photo (tag_photo)`)
+      expect(body.errors).toContain(`标签名称 已存在：Photo (Photo)`)
+      expect(body.errors).toContain(`标签 slug 已存在：Photo (photo)`)
+      expect(body.errors).toContain(`服务 ID 已存在：Item 0 (item_0)`)
+      expect(body.errors).toContain(`地址 ID 已存在：Public (end_${count - 1}_primary)`)
+      expect(body.errors).toContain(`地址 ID 已存在：Backup (end_0_backup)`)
+      expect(env.__testStore.categories).toHaveLength(count)
+      expect(env.__testStore.items).toHaveLength(count)
+    },
+  )
+
+  it.each([99, 100, 101, 500])(
+    'skips conflicted tags and keeps order for %i records beyond the D1 parameter limit',
+    async (count) => {
+      const env = createMockEnv()
+      const tags = Array.from({ length: count }, (_, index) => ({
+        id: `tag_${index}`,
+        name: `Tag ${String(index).padStart(4, '0')}`,
+        slug: `tag-${index}`,
+        createdAt: timestamp,
+      }))
+
+      expect((await importRequest(env, 'additive', document({ tags, items: [] }))).status).toBe(200)
+
+      const incoming = tags.map((tag) => ({ ...tag }))
+      const extra = {
+        id: 'tag_extra',
+        name: 'Tag extra',
+        slug: 'tag-extra',
+        createdAt: timestamp,
+      }
+
+      const preview = await app.request(
+        '/api/import-export/preview',
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mode: 'additiveSkipConflicts',
+            document: document({ tags: [...incoming, extra], items: [] }),
+          }),
+        },
+        env,
+      )
+      expect(preview.status).toBe(200)
+      await expect(preview.json()).resolves.toMatchObject({
+        ok: true,
+        importable: { tags: 1 },
+        skipped: { tags: count },
+        details: {
+          importable: { tags: [{ id: 'tag_extra', name: 'Tag extra' }] },
+        },
+      })
+
+      const imported = await importRequest(
+        env,
+        'additiveSkipConflicts',
+        document({ tags: [...incoming, extra], items: [] }),
+      )
+      expect(imported.status).toBe(200)
+
+      const exported = await app.request('/api/import-export/export', {}, env)
+      const body = (await json(exported)) as DockmarkExportDocument
+      expect(body.tags).toHaveLength(count + 1)
+      expect(new Set(body.tags.map((tag) => tag.id)).size).toBe(count + 1)
+      expect(body.tags.find((tag) => tag.id === 'tag_extra')?.name).toBe('Tag extra')
+      const names = body.tags.map((tag) => tag.name)
+      expect(names).toEqual([...names].sort((left, right) => left.localeCompare(right)))
+    },
+  )
+
+  it.each([99, 100, 101])(
+    'hydrates %i items with endpoints and tags without exceeding D1 parameters',
+    async (count) => {
+      const env = createMockEnv()
+      const tags = Array.from({ length: count }, (_, index) => ({
+        id: `tag_${index}`,
+        name: `Tag ${index}`,
+        slug: `tag-${index}`,
+        createdAt: timestamp,
+      }))
+      const items = Array.from({ length: count }, (_, index) => ({
+        id: `item_${index}`,
+        categoryId: null,
+        name: `Item ${String(index).padStart(4, '0')}`,
+        description: null,
+        icon: null,
+        iconType: 'emoji' as const,
+        credentialHint: null,
+        note: null,
+        status: 'active' as const,
+        sortOrder: count - index,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        endpoints: [
+          {
+            id: `end_${index}_primary`,
+            label: 'Public',
+            url: `https://item-${index}.example.com`,
+            kind: 'public' as const,
+            isPrimary: true,
+            sortOrder: 0,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          },
+          {
+            id: `end_${index}_backup`,
+            label: 'Backup',
+            url: `https://backup-${index}.example.com`,
+            kind: 'backup' as const,
+            isPrimary: false,
+            sortOrder: 1,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          },
+        ],
+        tagIds: [`tag_${index}`],
+      }))
+
+      expect((await importRequest(env, 'additive', document({ tags, items }))).status).toBe(200)
+
+      const response = await app.request('/api/items', {}, env)
+      expect(response.status).toBe(200)
+      const body = (await json(response)) as {
+        items: Array<{
+          id: string
+          endpoints: Array<{ id: string }>
+          tags: Array<{ id: string; name: string }>
+        }>
+      }
+      expect(body.items).toHaveLength(count)
+      expect(body.items[0]).toMatchObject({
+        id: `item_${count - 1}`,
+        endpoints: [{ id: `end_${count - 1}_primary` }, { id: `end_${count - 1}_backup` }],
+        tags: [{ id: `tag_${count - 1}`, name: `Tag ${count - 1}` }],
+      })
+      expect(body.items[count - 1]).toMatchObject({
+        id: 'item_0',
+        endpoints: [{ id: 'end_0_primary' }, { id: 'end_0_backup' }],
+        tags: [{ id: 'tag_0', name: 'Tag 0' }],
+      })
+    },
+  )
 })

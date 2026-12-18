@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import type {
-  DockmarkPortableExportDocument,
-  DockmarkImportMode,
-  ImportIssue,
-  ImportPreviewResponse,
+import {
+  importLimits,
+  managedExportLimits,
+  summarizeImportDocument,
+  validateImportLimits,
+  type DockmarkPortableExportDocument,
+  type DockmarkImportMode,
+  type ImportIssue,
+  type ImportPreviewResponse,
 } from '@dockmark/shared'
 
 import {
@@ -57,7 +61,8 @@ const fileVersion = ref(0)
 const error = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const resultDetails = ref<ImportPreviewResponse['details'] | null>(null)
-const isExporting = ref(false)
+const exportingMode = ref<'full' | 'records' | null>(null)
+const isExporting = computed(() => exportingMode.value !== null)
 const isPreviewing = ref(false)
 const isImporting = ref(false)
 const isDragging = ref(false)
@@ -172,34 +177,70 @@ function resetPreview() {
   resultDetails.value = null
 }
 
-function downloadJson(payload: DockmarkPortableExportDocument) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${bytes / (1024 * 1024)} MiB`
+  if (bytes >= 1024) return `${bytes / 1024} KiB`
+  return `${bytes} B`
+}
+
+const fullExportLimitText = computed(
+  () =>
+    `完整备份：JSON 最大 ${formatBytes(managedExportLimits.maxJsonBytes)}，托管图标最多 ${managedExportLimits.maxAssets} 个、合计 ${formatBytes(managedExportLimits.maxTotalAssetBytes)}`,
+)
+const recordsExportLimitText = computed(
+  () =>
+    `纯记录备份：JSON 最大 ${formatBytes(importLimits.maxJsonBytes)}，分类最多 ${importLimits.maxCategories} 个、标签最多 ${importLimits.maxTags} 个、服务最多 ${importLimits.maxItems} 个、地址最多 ${importLimits.maxEndpoints} 个`,
+)
+
+function downloadJson(payload: DockmarkPortableExportDocument, includeAssets: boolean) {
+  const blob = new Blob([JSON.stringify(payload)], {
     type: 'application/json',
   })
   const url = URL.createObjectURL(blob)
   const link = window.document.createElement('a')
   link.href = url
-  link.download = `dockmark-export-${payload.generatedAt.slice(0, 10)}.json`
+  const rawOnly =
+    payload.schemaVersion === 1 &&
+    validateImportLimits({
+      byteLength: blob.size,
+      summary: summarizeImportDocument(payload),
+    }).length > 0
+  const prefix = rawOnly
+    ? 'dockmark-raw'
+    : includeAssets
+      ? 'dockmark-export'
+      : 'dockmark-records-export'
+  link.download = `${prefix}-${payload.generatedAt.slice(0, 10)}.json`
   link.click()
   URL.revokeObjectURL(url)
+  return rawOnly
 }
 
-async function exportData() {
-  isExporting.value = true
+async function exportData(includeAssets = true) {
+  exportingMode.value = includeAssets ? 'full' : 'records'
   error.value = null
   feedback.value = null
   resultDetails.value = null
 
   try {
-    downloadJson(await exportDockmarkData())
-    feedback.value = '导出文件已准备下载'
+    const rawOnly = downloadJson(await exportDockmarkData({ includeAssets }), includeAssets)
+    if (rawOnly) {
+      error.value =
+        '已下载全部原始数据，但超出单次导入限制，无法直接恢复。请保留原文件，分批整理后再导入。'
+      return
+    }
+    feedback.value = includeAssets
+      ? '导出文件已准备下载'
+      : '纯记录导出文件已准备下载（不含托管图标）'
   } catch (caught) {
+    const isValidation = caught instanceof ApiError && caught.code === 'validation_failed'
+    const message = isValidation ? caught.message : toChineseError(caught, '导出失败')
     error.value =
-      caught instanceof ApiError && caught.code === 'validation_failed'
-        ? caught.message
-        : toChineseError(caught, '导出失败')
+      includeAssets && isValidation
+        ? `${message}。如因托管图标超出限制，可使用“导出纯记录（不含托管图标）”备份服务导航记录`
+        : message
   } finally {
-    isExporting.value = false
+    exportingMode.value = null
   }
 }
 
@@ -416,20 +457,42 @@ async function executeImport() {
           <div>
             <h2 class="dm-section-title">导出 JSON</h2>
             <p class="mt-1 text-sm leading-6 text-[var(--dm-text-muted)]">
-              导出分类、标签、服务、地址和标签关系，不包含登录凭据或会话数据。
+              完整备份包含分类、标签、服务、地址、标签关系和托管图标，不包含登录凭据或会话数据。
             </p>
           </div>
         </div>
-        <AppButton
-          class="w-full sm:w-auto"
-          type="button"
-          tone="primary"
-          :disabled="isExporting"
-          @click="exportData"
-        >
-          <AppIcon class="mr-1.5 h-4 w-4" name="download" />
-          {{ isExporting ? '导出中...' : '下载备份' }}
-        </AppButton>
+        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <AppButton
+            class="w-full sm:w-auto"
+            type="button"
+            tone="primary"
+            :disabled="isExporting"
+            @click="exportData()"
+          >
+            <AppIcon class="mr-1.5 h-4 w-4" name="download" />
+            {{ exportingMode === 'full' ? '导出中...' : '下载备份' }}
+          </AppButton>
+          <AppButton
+            class="w-full sm:w-auto"
+            type="button"
+            :disabled="isExporting"
+            @click="exportData(false)"
+          >
+            <AppIcon class="mr-1.5 h-4 w-4" name="download" />
+            {{ exportingMode === 'records' ? '导出中...' : '导出纯记录（不含托管图标）' }}
+          </AppButton>
+        </div>
+      </div>
+      <div
+        class="mt-4 grid gap-1 rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface-muted)] px-3 py-2.5 text-xs leading-5 text-[var(--dm-text-muted)]"
+        data-export-limits
+      >
+        <p>{{ fullExportLimitText }}</p>
+        <p>{{ recordsExportLimitText }}</p>
+        <p>
+          两种备份的记录部分均受纯记录上限约束。无托管图标时，默认导出仍可下载超限的原始数据，但无法直接恢复。不会静默截断记录，也不会在完整备份中省略托管图标。纯记录导出会把托管图标服务恢复为
+          Favicon 回退模式。
+        </p>
       </div>
     </section>
 
