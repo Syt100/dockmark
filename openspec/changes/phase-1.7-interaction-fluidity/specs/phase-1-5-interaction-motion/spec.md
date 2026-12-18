@@ -5,14 +5,14 @@
 ### Requirement: Route and Panel Transitions
 Dockmark SHALL make route and modal/editor transitions visually traceable without adding avoidable interaction delay or page-level layout jitter.
 
-#### Scenario: User changes top-level routes
+#### Scenario: User changes routes
 - **WHEN** the user navigates between Phase 1 frontend routes
 - **THEN** the target route content SHALL replace the previous top-level route directly
 - **AND** Dockmark SHALL NOT overlap old and new top-level route content with a page-level enter/leave transition
 - **AND** obsolete page-level route transition styles SHALL NOT remain as active interaction behavior
 - **AND** the active navigation item SHALL provide immediate color/background feedback.
 
-#### Scenario: User opens or closes a desktop editor
+#### Scenario: User opens a desktop editor
 - **WHEN** a desktop-width user opens or closes a create or edit route
 - **THEN** the editor overlay and panel SHALL transition in or out before their route component is discarded
 - **AND** close button, Escape, backdrop, cancel, and successful-save exits SHALL use the same leave-before-navigation behavior
