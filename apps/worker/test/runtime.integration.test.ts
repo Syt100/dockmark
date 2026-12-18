@@ -1,44 +1,13 @@
-import { env, SELF, applyD1Migrations } from 'cloudflare:test'
+import { env, SELF } from 'cloudflare:test'
 import { beforeEach, describe, expect, inject, it } from 'vitest'
 import type { D1Migration } from '@cloudflare/vitest-plugin'
 import type { DockmarkExportDocument } from '@dockmark/shared'
+import {
+  resetIntegrationDb,
+  setupIntegrationSession as setupSession,
+} from './navigation.integration-helpers'
 
 const migrations = inject('migrations') as D1Migration[]
-
-const setupBody = {
-  setupToken: 'setup-secret',
-  email: 'owner@example.com',
-  password: 'correct horse battery staple',
-}
-
-async function resetDb() {
-  await applyD1Migrations(env.DB, migrations)
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM item_tags'),
-    env.DB.prepare('DELETE FROM endpoints'),
-    env.DB.prepare('DELETE FROM items'),
-    env.DB.prepare('DELETE FROM tags'),
-    env.DB.prepare('DELETE FROM categories'),
-    env.DB.prepare('DELETE FROM auth_sessions'),
-    env.DB.prepare('DELETE FROM auth_users'),
-    env.DB.prepare("DELETE FROM app_metadata WHERE key <> 'schema_version'"),
-  ])
-}
-
-async function setupSession(): Promise<string> {
-  const response = await SELF.fetch('https://dockmark.test/api/auth/setup', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(setupBody),
-  })
-  const cookie = response.headers.get('set-cookie')?.split(';')[0]
-
-  if (!cookie) {
-    throw new Error('Expected setup to issue a session cookie')
-  }
-
-  return cookie
-}
 
 async function json(response: Response): Promise<unknown> {
   return response.json()
@@ -209,7 +178,7 @@ async function importRequest(
 
 describe('runtime-backed Worker integration', () => {
   beforeEach(async () => {
-    await resetDb()
+    await resetIntegrationDb(migrations)
   })
 
   it('serves uploaded images only through the authenticated immutable asset route', async () => {
