@@ -256,8 +256,15 @@ export async function uploadServiceIcon(
   return candidate
 }
 
-export async function exportDockmarkData(): Promise<DockmarkPortableExportDocument> {
-  return request<DockmarkPortableExportDocument>('/api/import-export/export')
+export type DockmarkExportOptions = {
+  includeAssets?: boolean
+}
+
+export async function exportDockmarkData(
+  options: DockmarkExportOptions = {},
+): Promise<DockmarkPortableExportDocument> {
+  const query = options.includeAssets === false ? '?includeAssets=false' : ''
+  return request<DockmarkPortableExportDocument>(`/api/import-export/export${query}`)
 }
 
 export async function previewDockmarkImport(

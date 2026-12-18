@@ -812,6 +812,8 @@ describe('runtime-backed Worker integration', () => {
     expect(finalExport.status).toBe(200)
     const finalBody = (await finalExport.json()) as DockmarkExportDocument
     expect(finalBody.items).toHaveLength(2001)
+    expect(finalExport.headers.get('X-Dockmark-Export-Warning')).toBe('exceeds-import-limits')
+    expect(finalExport.headers.get('content-disposition')).toContain('dockmark-raw-')
     expect(finalBody.items.map((item) => item.id)).toEqual([
       ...Array.from({ length: 2000 }, (_, index) => `item_${index}`),
       'item_extra',

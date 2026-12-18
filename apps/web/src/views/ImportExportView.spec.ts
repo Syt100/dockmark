@@ -50,7 +50,110 @@ describe('ImportExportView', () => {
     vi.restoreAllMocks()
   })
 
-  it('downloads an export document', async () => {
+  it('shows backup capacity limits and a separate records-only export option', async () => {
+    const wrapper = mountView()
+    const limits = wrapper.get('[data-export-limits]').text()
+
+    expect(limits).toContain('30 MiB')
+    expect(limits).toContain('2000')
+    expect(limits).toContain('20 MiB')
+    expect(limits).toContain('1 MiB')
+    expect(limits).toContain('500')
+    expect(limits).toContain('1000')
+    expect(limits).toContain('8000')
+    expect(limits).toContain('不会静默截断')
+    expect(limits).toContain('不会在完整备份中省略托管图标')
+    expect(getButton(wrapper, '下载备份')).toBeTruthy()
+    expect(getButton(wrapper, '导出纯记录（不含托管图标）')).toBeTruthy()
+  })
+
+  it('downloads a records-only export without managed icons', async () => {
+    const click = vi.fn<() => void>()
+    const revokeObjectURL = vi.fn<(url: string) => void>()
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:records')
+    const createElement = document.createElement.bind(document)
+    const link = { href: '', download: '', click }
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+      jsonResponse({
+        format: 'dockmark-navigation-export',
+        source: 'dockmark',
+        appVersion: '0.1.0-test',
+        schemaVersion: 1,
+        generatedAt: timestamp,
+        categories: [],
+        tags: [],
+        items: [],
+      }),
+    )
+
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('URL', {
+      createObjectURL,
+      revokeObjectURL,
+    })
+    vi.spyOn(document, 'createElement').mockImplementation((tagName) => {
+      if (tagName === 'a') {
+        return link as unknown as HTMLAnchorElement
+      }
+
+      return createElement(tagName)
+    })
+
+    const wrapper = mountView()
+
+    await getButton(wrapper, '导出纯记录（不含托管图标）').trigger('click')
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/import-export/export?includeAssets=false',
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'content-type': 'application/json' }),
+        }),
+      )
+      expect(click).toHaveBeenCalled()
+      expect(link.download).toBe(`dockmark-records-export-${timestamp.slice(0, 10)}.json`)
+      expect(wrapper.text()).toContain('纯记录导出文件已准备下载（不含托管图标）')
+    })
+  })
+
+  it('shows explicit over-limit export errors and suggests records-only export without downloading', async () => {
+    const click = vi.fn<() => void>()
+    const createElement = document.createElement.bind(document)
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'validation_failed',
+              message: '托管图标总量超过 20 MiB，请减少图标后再导出',
+            },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    )
+
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(document, 'createElement').mockImplementation((tagName) => {
+      if (tagName === 'a') {
+        return { href: '', download: '', click } as unknown as HTMLAnchorElement
+      }
+
+      return createElement(tagName)
+    })
+
+    const wrapper = mountView()
+
+    await getButton(wrapper, '下载备份').trigger('click')
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('托管图标总量超过 20 MiB，请减少图标后再导出')
+      expect(wrapper.text()).toContain('导出纯记录（不含托管图标）')
+    })
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it.each([0, 2001])('downloads all %i items and warns for oversized exports', async (count) => {
     const click = vi.fn<() => void>()
     const revokeObjectURL = vi.fn<(url: string) => void>()
     const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:export')
@@ -64,7 +167,7 @@ describe('ImportExportView', () => {
         generatedAt: timestamp,
         categories: [],
         tags: [],
-        items: [],
+        items: Array.from({ length: count }, () => ({ endpoints: [] })),
       }),
     )
 
@@ -98,7 +201,7 @@ describe('ImportExportView', () => {
       )
       expect(click).toHaveBeenCalled()
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:export')
-      expect(wrapper.text()).toContain('导出文件已准备下载')
+      expect(wrapper.text()).toContain(count ? '无法直接恢复。请保留原文件' : '导出文件已准备下载')
     })
   })
 

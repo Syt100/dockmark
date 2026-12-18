@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, jsonRequest, request } from './client'
+import { ApiError, exportDockmarkData, jsonRequest, request } from './client'
 
 describe('api client', () => {
   afterEach(() => {
@@ -83,6 +83,36 @@ describe('api client', () => {
         'x-test': '1',
       },
     })
+  })
+
+  it('requests records-only exports only when managed assets are explicitly excluded', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ schemaVersion: 1 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await exportDockmarkData()
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/import-export/export',
+      expect.objectContaining({ headers: expect.any(Object) }),
+    )
+
+    await exportDockmarkData({ includeAssets: true })
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/import-export/export',
+      expect.objectContaining({ headers: expect.any(Object) }),
+    )
+
+    await exportDockmarkData({ includeAssets: false })
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/import-export/export?includeAssets=false',
+      expect.objectContaining({ headers: expect.any(Object) }),
+    )
   })
 
   it('returns undefined for empty 204 responses', async () => {

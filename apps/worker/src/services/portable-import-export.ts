@@ -9,6 +9,7 @@ import {
   managedIconExtensionForMimeType,
   parseManagedIconKey,
   validatePortableDockmarkExportDocument,
+  type DockmarkExportDocument,
   type DockmarkImportMode,
   type DockmarkPortableExportDocument,
   type ImportPreviewResponse,
@@ -127,9 +128,9 @@ async function exportManagedAsset(
   }
 }
 
-function requirePortableExportLimits(
-  document: DockmarkPortableExportDocument,
-): DockmarkPortableExportDocument {
+function requirePortableExportLimits<
+  T extends DockmarkPortableExportDocument | DockmarkExportDocument,
+>(document: T): T {
   const validation = validatePortableDockmarkExportDocument(document)
   if (!validation.ok) {
     throw apiError(
@@ -142,11 +143,47 @@ function requirePortableExportLimits(
   return document
 }
 
+export type PortableExportOptions = {
+  includeAssets?: boolean
+}
+
+function stripManagedIconReferences(document: DockmarkExportDocument): DockmarkExportDocument {
+  return {
+    ...document,
+    items: document.items.map((item) =>
+      item.iconType === 'r2' ? { ...item, icon: null, iconType: 'favicon' as const } : item,
+    ),
+  }
+}
+
+function buildRecordsOnlyExport(records: DockmarkExportDocument): DockmarkExportDocument {
+  const stripped = stripManagedIconReferences(records)
+  const limitErrors = validateImportLimits({
+    byteLength: estimateJsonByteLength(stripped),
+    summary: summarizeImportDocument(stripped),
+  })
+
+  if (limitErrors.length > 0) {
+    throw apiError(
+      400,
+      'validation_failed',
+      `纯记录导出超过导入限制：${limitErrors.join('; ')}。未截断任何记录，请减少记录后再导出`,
+    )
+  }
+
+  return requirePortableExportLimits(stripped)
+}
+
 export async function buildPortableExportDocument(
   store: PortableStore,
   appVersion = '0.1.0',
+  options: PortableExportOptions = {},
 ): Promise<DockmarkPortableExportDocument> {
   const records = await buildExportDocument(store.DB, appVersion)
+  if (options.includeAssets === false) {
+    return buildRecordsOnlyExport(records)
+  }
+
   if (records.items.some((item) => item.iconType === 'r2' && !item.icon)) {
     throw apiError(400, 'validation_failed', '存在缺少托管图标的服务，请重新选择图标后导出')
   }
