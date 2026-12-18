@@ -15,7 +15,6 @@ import type {
   IconDiscoveryResponse,
   ImportPreviewResponse,
   ImportResultResponse,
-  NavResponse,
   ServiceItem,
   ServiceItemInput,
   Tag,
@@ -131,10 +130,6 @@ export async function logout(): Promise<void> {
 
 export async function fetchCurrentUser(): Promise<AuthUserResponse> {
   return request<AuthUserResponse>('/api/auth/me')
-}
-
-export async function fetchNavigation(): Promise<NavResponse> {
-  return request<NavResponse>('/api/nav')
 }
 
 export async function fetchCategories(): Promise<Category[]> {
