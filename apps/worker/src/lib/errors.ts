@@ -1,6 +1,6 @@
 import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import type { ApiErrorCode, ApiErrorResponse } from '@dockmark/shared'
+import type { ApiErrorCode, ApiErrorResponse, SlugKind } from '@dockmark/shared'
 
 export class ApiHttpError extends Error {
   constructor(
@@ -29,6 +29,21 @@ function codeForStatus(status: number): ApiErrorCode {
 
 function isD1UniqueConstraintError(error: unknown): error is Error {
   return error instanceof Error && error.message.includes('UNIQUE constraint failed:')
+}
+
+export function isSlugUniqueConstraintError(error: unknown, kind: SlugKind): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+
+  const table = kind === 'category' ? 'categories' : 'tags'
+  return error.message.includes(`UNIQUE constraint failed: ${table}.slug`)
+}
+
+export function slugConflictError(kind: SlugKind, slug: string): ApiHttpError {
+  const label = kind === 'category' ? '分类' : '标签'
+  const message = `${label} Slug 已存在：${slug}，请换一个。`
+  return apiError(409, 'slug_conflict', message, { slug: [message] })
 }
 
 export function apiError(

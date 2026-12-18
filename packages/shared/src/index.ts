@@ -20,6 +20,7 @@ export const apiErrorCodes = [
   'internal_error',
   'invalid_json',
   'not_found',
+  'slug_conflict',
   'validation_failed',
 ] as const
 
@@ -74,3 +75,4 @@ export * from './import-export'
 export * from './import-export-assets'
 export * from './navigation'
 export * from './service-icons'
+export * from './slugs'

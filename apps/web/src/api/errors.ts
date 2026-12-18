@@ -24,6 +24,10 @@ const knownErrorMessages: Array<[string, string]> = [
 ]
 
 export function toChineseError(caught: unknown, fallback: string): string {
+  if (caught instanceof ApiError && caught.code === 'slug_conflict' && caught.message) {
+    return caught.message
+  }
+
   if (caught instanceof ApiError && caught.code && caught.code in knownErrorCodes) {
     return knownErrorCodes[caught.code as keyof typeof knownErrorCodes]
   }

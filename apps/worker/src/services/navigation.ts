@@ -5,6 +5,8 @@ import {
   createCategoryStatement,
   deleteCategoryStatement,
   getCategory,
+  resolveCategoryCreateSlug,
+  resolveCategoryUpdateSlug,
   updateCategoryStatement,
 } from '../db/categories'
 import {
@@ -13,10 +15,19 @@ import {
   getItem,
   updateItemStatements,
 } from '../db/items'
-import { createTagStatement, deleteTagStatement, getTag, updateTagStatement } from '../db/tags'
+import {
+  createTagStatement,
+  deleteTagStatement,
+  getTag,
+  resolveTagCreateSlug,
+  resolveTagUpdateSlug,
+  updateTagStatement,
+} from '../db/tags'
 import { navCacheVersionIncrementStatement } from '../lib/cache'
-import { apiError } from '../lib/errors'
+import { apiError, isSlugUniqueConstraintError, slugConflictError } from '../lib/errors'
 import { requireIconBucket, type IconBindings } from '../lib/icon-storage'
+
+const automaticSlugAttempts = 3
 
 type Store = IconBindings & {
   DB: D1Database
@@ -31,10 +42,32 @@ async function ensureIconExists(store: Store, input: ServiceItemInput) {
 
 export async function createCategoryWithNavInvalidation(store: Store, input: CategoryInput) {
   const id = createId('cat')
-  await store.DB.batch([
-    createCategoryStatement(store.DB, id, input),
-    navCacheVersionIncrementStatement(store.DB),
-  ])
+  const attempts = input.slug === undefined ? automaticSlugAttempts : 1
+
+  for (let attempt = 1; ; attempt += 1) {
+    const resolution = await resolveCategoryCreateSlug(store.DB, input)
+
+    if (!resolution.ok) {
+      throw slugConflictError('category', resolution.slug)
+    }
+
+    try {
+      await store.DB.batch([
+        createCategoryStatement(store.DB, id, input, resolution.slug),
+        navCacheVersionIncrementStatement(store.DB),
+      ])
+      break
+    } catch (error) {
+      if (!isSlugUniqueConstraintError(error, 'category')) {
+        throw error
+      }
+
+      if (attempt >= attempts) {
+        throw slugConflictError('category', resolution.slug)
+      }
+    }
+  }
+
   const category = await getCategory(store.DB, id)
 
   if (!category) {
@@ -55,10 +88,23 @@ export async function updateCategoryWithNavInvalidation(
     return null
   }
 
-  await store.DB.batch([
-    updateCategoryStatement(store.DB, id, input),
-    navCacheVersionIncrementStatement(store.DB),
-  ])
+  const resolution = await resolveCategoryUpdateSlug(store.DB, existing, input)
+
+  if (!resolution.ok) {
+    throw slugConflictError('category', resolution.slug)
+  }
+
+  try {
+    await store.DB.batch([
+      updateCategoryStatement(store.DB, id, input, resolution.slug),
+      navCacheVersionIncrementStatement(store.DB),
+    ])
+  } catch (error) {
+    if (isSlugUniqueConstraintError(error, 'category')) {
+      throw slugConflictError('category', resolution.slug)
+    }
+    throw error
+  }
 
   return getCategory(store.DB, id)
 }
@@ -83,10 +129,32 @@ export async function deleteCategoryWithNavInvalidation(
 
 export async function createTagWithNavInvalidation(store: Store, input: TagInput) {
   const id = createId('tag')
-  await store.DB.batch([
-    createTagStatement(store.DB, id, input),
-    navCacheVersionIncrementStatement(store.DB),
-  ])
+  const attempts = input.slug === undefined ? automaticSlugAttempts : 1
+
+  for (let attempt = 1; ; attempt += 1) {
+    const resolution = await resolveTagCreateSlug(store.DB, input)
+
+    if (!resolution.ok) {
+      throw slugConflictError('tag', resolution.slug)
+    }
+
+    try {
+      await store.DB.batch([
+        createTagStatement(store.DB, id, input, resolution.slug),
+        navCacheVersionIncrementStatement(store.DB),
+      ])
+      break
+    } catch (error) {
+      if (!isSlugUniqueConstraintError(error, 'tag')) {
+        throw error
+      }
+
+      if (attempt >= attempts) {
+        throw slugConflictError('tag', resolution.slug)
+      }
+    }
+  }
+
   const tag = await getTag(store.DB, id)
 
   if (!tag) {
@@ -103,10 +171,23 @@ export async function updateTagWithNavInvalidation(store: Store, id: string, inp
     return null
   }
 
-  await store.DB.batch([
-    updateTagStatement(store.DB, id, input),
-    navCacheVersionIncrementStatement(store.DB),
-  ])
+  const resolution = await resolveTagUpdateSlug(store.DB, existing, input)
+
+  if (!resolution.ok) {
+    throw slugConflictError('tag', resolution.slug)
+  }
+
+  try {
+    await store.DB.batch([
+      updateTagStatement(store.DB, id, input, resolution.slug),
+      navCacheVersionIncrementStatement(store.DB),
+    ])
+  } catch (error) {
+    if (isSlugUniqueConstraintError(error, 'tag')) {
+      throw slugConflictError('tag', resolution.slug)
+    }
+    throw error
+  }
 
   return getTag(store.DB, id)
 }
