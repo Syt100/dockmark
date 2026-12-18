@@ -261,6 +261,8 @@ corepack pnpm deploy:production
 - `/api/nav` 缓存通过版本 key 失效，正常情况下不需要手工清 KV。
 - 如果必须清理 KV，先确认不会影响其他环境。
 
+清理废弃对象前请阅读[托管图标 R2 停写清理指南](managed-icon-gc.md)。工具默认只预览，从预览到删除完成都需要暂停写入，删除前还须显式确认目标。
+
 ## 10. 网络与依赖
 
 仓库不固定 npm registry、镜像源或代理地址。依赖安装应默认使用 pnpm/Corepack 的标准解析行为。
