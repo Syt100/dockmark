@@ -14,6 +14,7 @@ import { requireAuth } from '../middleware/auth'
 import {
   discoverAndStoreIcon,
   IconDiscoveryError,
+  IconDiscoveryTimeoutError,
   readBoundedBytes,
   storeManagedIcon,
 } from '../services/service-icons'
@@ -26,8 +27,16 @@ function iconError(error: unknown): never {
     throw apiError(400, 'validation_failed', error.message)
   }
 
+  if (error instanceof IconDiscoveryTimeoutError) {
+    throw apiError(408, 'validation_failed', error.message)
+  }
+
   if (error instanceof DOMException && error.name === 'TimeoutError') {
     throw apiError(408, 'validation_failed', '图标来源请求超时')
+  }
+
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    throw apiError(408, 'validation_failed', '图标获取已取消')
   }
 
   throw error
@@ -44,6 +53,7 @@ iconsRoute.post('/fetch', requireAuth, async (c) => {
         ? (event) => console.info('icon-discovery', event)
         : undefined,
       input.direct,
+      { signal: c.req.raw.signal },
     )
     return c.json({ candidate: result })
   } catch (error) {

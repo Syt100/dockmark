@@ -535,4 +535,60 @@ describe('ServiceEditorView', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
   })
+
+  it('keeps saving available during icon discovery and aborts it on unmount', async () => {
+    let iconSignal: AbortSignal | undefined
+    let iconRequests = 0
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
+      const path = String(input)
+      if (path === '/api/categories') {
+        return Promise.resolve(new Response(JSON.stringify({ categories: [] }), { status: 200 }))
+      }
+      if (path === '/api/tags') {
+        return Promise.resolve(new Response(JSON.stringify({ tags: [] }), { status: 200 }))
+      }
+      if (path === '/api/icons/fetch') {
+        iconRequests += 1
+        iconSignal = init?.signal ?? undefined
+        return new Promise<Response>(() => {})
+      }
+      if (path === '/api/items' && init?.method === 'POST') {
+        return Promise.resolve(Response.json({ item: { id: 'item_new' } }, { status: 201 }))
+      }
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createTestRouter('/services/new')
+    await router.isReady()
+    const wrapper = mount(ServiceEditorView, {
+      attachTo: document.body,
+      global: { plugins: [router] },
+    })
+
+    await flushPromises()
+    const nameLabel = wrapper.findAll('label').find((label) => label.text().includes('服务名称'))
+    await nameLabel!.get('input').setValue('新服务')
+    const urlInput =
+      wrapper
+        .findAll('label')
+        .find((label) => label.text().includes('URL'))
+        ?.get('input') ??
+      wrapper.findAll('input').find((input) => input.attributes('placeholder') === 'https://...')
+    await urlInput!.setValue('https://example.test/app')
+    await nextTick()
+
+    const serverFetch = wrapper.findAll('button').find((button) => button.text() === '服务端获取')
+    await serverFetch!.trigger('click')
+    expect(iconRequests).toBe(1)
+    expect(iconSignal?.aborted).toBe(false)
+
+    const save = wrapper.get('button[form="service-editor-form"]')
+    expect(save.attributes('disabled')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/services'))
+    wrapper.unmount()
+    expect(iconSignal?.aborted).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
 })

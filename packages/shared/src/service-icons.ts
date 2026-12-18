@@ -7,6 +7,8 @@ export const automaticIconLimits = {
   maxCandidates: 8,
   maxRedirects: 3,
   timeoutMs: 5000,
+  overallTimeoutMs: 12_000,
+  iconFetchConcurrency: 2,
   maxSourceUrlLength: 2048,
 } as const
 

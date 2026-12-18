@@ -222,10 +222,15 @@ export async function deleteItem(id: string): Promise<void> {
   await request<void>(`/api/items/${id}`, { method: 'DELETE' })
 }
 
-export async function fetchServiceIcon(url: string, direct = false): Promise<IconDiscoveryResult> {
+export async function fetchServiceIcon(
+  url: string,
+  direct = false,
+  signal?: AbortSignal,
+): Promise<IconDiscoveryResult> {
   const { candidate } = await jsonRequest<IconDiscoveryResponse>('/api/icons/fetch', {
     method: 'POST',
     body: { url, ...(direct ? { direct } : {}) },
+    ...(signal ? { signal } : {}),
   })
   return candidate
 }
@@ -233,6 +238,7 @@ export async function fetchServiceIcon(url: string, direct = false): Promise<Ico
 export async function uploadServiceIcon(
   blob: Blob,
   sourceUrl: string,
+  signal?: AbortSignal,
 ): Promise<IconDiscoveryResult> {
   const form = new FormData()
   form.set('file', blob, 'service-icon')
@@ -241,6 +247,7 @@ export async function uploadServiceIcon(
   const response = await fetch('/api/icons/upload', {
     method: 'POST',
     body: form,
+    ...(signal ? { signal } : {}),
   })
 
   if (!response.ok) {

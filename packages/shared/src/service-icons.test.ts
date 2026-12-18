@@ -39,6 +39,15 @@ describe('automatic service icon contracts', () => {
     ])
   })
 
+  it('bounds candidates', () => {
+    expect(automaticIconLimits.overallTimeoutMs).toBe(12_000)
+    expect(automaticIconLimits.overallTimeoutMs).toBeGreaterThan(automaticIconLimits.timeoutMs)
+    expect(automaticIconLimits.iconFetchConcurrency).toBeGreaterThanOrEqual(2)
+    expect(automaticIconLimits.iconFetchConcurrency).toBeLessThanOrEqual(
+      automaticIconLimits.maxCandidates,
+    )
+  })
+
   it('deduplicates and bounds candidates', () => {
     const ranked = rankIconCandidates(
       Array.from({ length: automaticIconLimits.maxCandidates + 4 }, (_, index) => ({
