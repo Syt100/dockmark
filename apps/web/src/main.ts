@@ -3,6 +3,9 @@ import './assets/main.css'
 import { createApp } from 'vue'
 import App from './App.vue'
 import router, { preloadPrimaryRoutes } from './router'
+import { initializeTheme } from './theme'
+
+initializeTheme()
 
 const app = createApp(App)
 
