@@ -600,7 +600,7 @@ main.dm-page-enter {
   transition: transform var(--dm-motion-slow) var(--dm-motion-ease-out);
 }
 
-.dark .dm-theme-icon {
+.dark .dm-theme-icon[data-theme-icon='moon'] {
   transform: rotate(180deg);
 }
 

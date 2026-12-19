@@ -55,6 +55,7 @@ const icons: Record<string, string[]> = {
   list: ['M8 6h12', 'M8 12h12', 'M8 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
   lock: ['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'],
   logout: ['M9 5H5v14h4', 'M14 8l4 4-4 4', 'M18 12H9'],
+  monitor: ['M4 5h16v11H4z', 'M9 20h6', 'M12 16v4'],
   moon: ['M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z'],
   plus: ['M12 5v14', 'M5 12h14'],
   refresh: [
