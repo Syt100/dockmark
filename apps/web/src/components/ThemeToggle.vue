@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
 import {
   initializeTheme,
@@ -20,23 +20,98 @@ const icons: Record<ThemePreference, string> = {
 
 const menuId = useId()
 const root = ref<HTMLElement | null>(null)
+const menu = ref<HTMLElement | null>(null)
 const menuOpen = ref(false)
 const stopTheme = initializeTheme()
 
 const triggerLabel = computed(() => themeLabels.trigger[themePreference.value])
 const triggerIcon = computed(() => icons[themePreference.value])
 
-function toggleMenu() {
-  menuOpen.value = !menuOpen.value
+function getTrigger(): HTMLButtonElement | null {
+  return root.value?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]') ?? null
+}
+
+function getMenuItems(): HTMLButtonElement[] {
+  if (!menu.value) {
+    return []
+  }
+
+  return Array.from(menu.value.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'))
+}
+
+function focusTrigger() {
+  getTrigger()?.focus()
+}
+
+function focusOption(index: number) {
+  const items = getMenuItems()
+  if (items.length === 0) {
+    return
+  }
+
+  const normalizedIndex = ((index % items.length) + items.length) % items.length
+  items[normalizedIndex]?.focus()
+}
+
+async function openMenu() {
+  menuOpen.value = true
+  await nextTick()
+
+  const items = getMenuItems()
+  const checkedIndex = items.findIndex((item) => item.getAttribute('aria-checked') === 'true')
+  focusOption(checkedIndex >= 0 ? checkedIndex : 0)
 }
 
 function closeMenu() {
   menuOpen.value = false
 }
 
+function closeMenuAndFocusTrigger() {
+  closeMenu()
+  focusTrigger()
+}
+
+function toggleMenu() {
+  if (menuOpen.value) {
+    closeMenu()
+    return
+  }
+
+  void openMenu()
+}
+
 function selectPreference(preference: ThemePreference) {
   setThemePreference(preference)
-  closeMenu()
+  closeMenuAndFocusTrigger()
+}
+
+function handleMenuKeydown(event: KeyboardEvent) {
+  const items = getMenuItems()
+  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+
+  switch (event.key) {
+    case 'ArrowDown':
+      event.preventDefault()
+      focusOption(currentIndex < 0 ? 0 : currentIndex + 1)
+      break
+    case 'ArrowUp':
+      event.preventDefault()
+      focusOption(currentIndex < 0 ? items.length - 1 : currentIndex - 1)
+      break
+    case 'Home':
+      event.preventDefault()
+      focusOption(0)
+      break
+    case 'End':
+      event.preventDefault()
+      focusOption(items.length - 1)
+      break
+    case 'Tab':
+      // Let focus move naturally to the next/previous control; closing the menu
+      // removes the options without pulling focus back to the trigger.
+      closeMenu()
+      break
+  }
 }
 
 function handleDocumentPointerDown(event: Event) {
@@ -54,7 +129,8 @@ function handleDocumentPointerDown(event: Event) {
 
 function handleDocumentKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && menuOpen.value) {
-    closeMenu()
+    event.preventDefault()
+    closeMenuAndFocusTrigger()
   }
 }
 
@@ -93,9 +169,11 @@ onBeforeUnmount(() => {
       <div
         v-if="menuOpen"
         :id="menuId"
+        ref="menu"
         :aria-label="themeLabels.menu"
         class="absolute right-0 top-full z-30 mt-2 grid min-w-40 gap-1 rounded-[var(--dm-radius-control)] border border-[var(--dm-border)] bg-[var(--dm-surface-elevated)] p-1.5 shadow-[var(--dm-shadow-elevated)]"
         role="menu"
+        @keydown="handleMenuKeydown"
       >
         <button
           v-for="option in themePreferenceOptions"
@@ -103,6 +181,7 @@ onBeforeUnmount(() => {
           :aria-checked="themePreference === option"
           class="flex min-h-10 items-center justify-between gap-3 rounded-[calc(var(--dm-radius-control)-0.25rem)] px-3 text-left text-sm text-[var(--dm-text)] transition hover:bg-[var(--dm-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--dm-focus)] aria-checked:bg-[var(--dm-primary-soft)] aria-checked:text-[var(--dm-primary)]"
           role="menuitemradio"
+          tabindex="-1"
           type="button"
           @click="selectPreference(option)"
         >

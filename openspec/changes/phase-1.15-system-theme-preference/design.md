@@ -12,7 +12,7 @@ Values `light` and `dark` written by earlier versions are still valid explicit p
 
 ## Runtime module
 
-`apps/web/src/theme/index.ts` owns the shared reactive state (`themePreference`, `prefersDark`, `resolvedTheme`), persistence with `localStorage` failure tolerance, the `matchMedia('(prefers-color-scheme: dark)')` change listener, and the `dark` class toggle on `document.documentElement`. All `ThemeToggle` instances share this module state so every header entry point stays in sync.
+`apps/web/src/theme/index.ts` owns the shared reactive state (`themePreference`, `systemPrefersDark`, `resolvedTheme`), persistence with `localStorage` failure tolerance, and the `matchMedia('(prefers-color-scheme: dark)')` change listener. The `dark` class on `document.documentElement` is updated explicitly by initialization, system change handling, and explicit selection only; there is no additional reactive watcher. All `ThemeToggle` instances share this module state so every header entry point stays in sync.
 
 ## First paint
 
@@ -20,4 +20,4 @@ Values `light` and `dark` written by earlier versions are still valid explicit p
 
 ## Control and labels
 
-The header control becomes a menu button (`aria-haspopup="menu"`) opening a `role="menu"` with three `menuitemradio` options: 跟随系统 / 浅色 / 深色. It supports outside-click and Escape dismissal. Labels live in `themePreferenceLabels` and the trigger `aria-label`/`title` reflects the current preference. No i18n framework exists in the project, so labels stay Chinese.
+The header control becomes a menu button (`aria-haspopup="menu"`) opening a `role="menu"` with three `menuitemradio` options: 跟随系统 / 浅色 / 深色. Opening the menu moves focus to the active option; ArrowUp/ArrowDown move between options with wrapping, Home/End jump to the first/last option, Escape or selecting an option closes the menu and returns focus to the trigger, and Tab/Shift+Tab or an outside pointer press closes the menu without stealing focus. Labels live in `themeLabels` and the trigger `aria-label`/`title` reflects the current preference. No i18n framework exists in the project, so labels stay Chinese.

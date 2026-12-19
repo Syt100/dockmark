@@ -1,59 +1,22 @@
-import { mount } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { resetThemeStateForTests, themeLabels, themeStorageKey } from '../theme'
+import { stubMatchMedia } from '../theme/__tests__/matchMediaStub'
 import ThemeToggle from './ThemeToggle.vue'
 
-type ChangeListener = (event: MediaQueryListEvent) => void
+function getTrigger(wrapper: VueWrapper) {
+  return wrapper.get<HTMLButtonElement>('button[aria-haspopup="menu"]')
+}
 
-function stubColorScheme(matches: boolean) {
-  const listeners = new Set<ChangeListener>()
-  let currentMatches = matches
-  const query = {
-    get matches() {
-      return currentMatches
-    },
-    media: '(prefers-color-scheme: dark)',
-    onchange: null,
-    addEventListener: vi.fn<(event: string, listener: EventListenerOrEventListenerObject) => void>(
-      (event, listener) => {
-        if (event === 'change' && typeof listener === 'function') {
-          listeners.add(listener as ChangeListener)
-        }
-      },
-    ),
-    removeEventListener: vi.fn<
-      (event: string, listener: EventListenerOrEventListenerObject) => void
-    >((event, listener) => {
-      if (event === 'change' && typeof listener === 'function') {
-        listeners.delete(listener as ChangeListener)
-      }
-    }),
-    addListener: vi.fn<(listener: ChangeListener) => void>(),
-    removeListener: vi.fn<(listener: ChangeListener) => void>(),
-    dispatchEvent: vi.fn<() => boolean>(() => true),
-  } as unknown as MediaQueryList
-
-  window.matchMedia = vi.fn<typeof window.matchMedia>().mockReturnValue(query)
-
-  return {
-    query,
-    addEventListener: query.addEventListener as ReturnType<typeof vi.fn>,
-    removeEventListener: query.removeEventListener as ReturnType<typeof vi.fn>,
-    setMatches(nextMatches: boolean) {
-      currentMatches = nextMatches
-      const event = { matches: nextMatches, media: query.media } as MediaQueryListEvent
-      for (const listener of listeners) {
-        listener(event)
-      }
-    },
-  }
+function getItems(wrapper: VueWrapper) {
+  return wrapper.findAll<HTMLButtonElement>('[role="menuitemradio"]')
 }
 
 describe('ThemeToggle', () => {
   beforeEach(() => {
     resetThemeStateForTests()
-    stubColorScheme(false)
+    stubMatchMedia(false)
   })
 
   afterEach(() => {
@@ -61,13 +24,14 @@ describe('ThemeToggle', () => {
     document.documentElement.className = ''
     document.body.innerHTML = ''
     localStorage.clear()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
   it('defaults to following the system theme and offers all three preferences', async () => {
-    const media = stubColorScheme(true)
+    const media = stubMatchMedia(true)
     const wrapper = mount(ThemeToggle, { attachTo: document.body })
-    const trigger = wrapper.get('button[aria-haspopup="menu"]')
+    const trigger = getTrigger(wrapper)
 
     expect(trigger.attributes('aria-label')).toBe(themeLabels.trigger.system)
     expect(trigger.attributes('aria-expanded')).toBe('false')
@@ -77,7 +41,7 @@ describe('ThemeToggle', () => {
     await trigger.trigger('click')
 
     const menu = wrapper.get('[role="menu"]')
-    const items = menu.findAll('[role="menuitemradio"]')
+    const items = getItems(wrapper)
     expect(menu.attributes('aria-label')).toBe(themeLabels.menu)
     expect(items.map((item) => item.text())).toEqual(['跟随系统', '浅色', '深色'])
     expect(items.map((item) => item.attributes('aria-checked'))).toEqual(['true', 'false', 'false'])
@@ -92,12 +56,10 @@ describe('ThemeToggle', () => {
 
   it('persists an explicit selection and closes the menu', async () => {
     const wrapper = mount(ThemeToggle, { attachTo: document.body })
-    const trigger = wrapper.get('button[aria-haspopup="menu"]')
+    const trigger = getTrigger(wrapper)
 
     await trigger.trigger('click')
-    const darkOption = wrapper
-      .findAll('[role="menuitemradio"]')
-      .find((item) => item.text() === '深色')
+    const darkOption = getItems(wrapper).find((item) => item.text() === '深色')
     await darkOption?.trigger('click')
 
     expect(document.documentElement.classList.contains('dark')).toBe(true)
@@ -107,9 +69,7 @@ describe('ThemeToggle', () => {
     expect(trigger.find('[data-theme-icon]').attributes('data-theme-icon')).toBe('moon')
 
     await trigger.trigger('click')
-    const lightOption = wrapper
-      .findAll('[role="menuitemradio"]')
-      .find((item) => item.text() === '浅色')
+    const lightOption = getItems(wrapper).find((item) => item.text() === '浅色')
     await lightOption?.trigger('click')
 
     expect(document.documentElement.classList.contains('dark')).toBe(false)
@@ -117,9 +77,7 @@ describe('ThemeToggle', () => {
     expect(trigger.attributes('aria-label')).toBe(themeLabels.trigger.light)
 
     await trigger.trigger('click')
-    const systemOption = wrapper
-      .findAll('[role="menuitemradio"]')
-      .find((item) => item.text() === '跟随系统')
+    const systemOption = getItems(wrapper).find((item) => item.text() === '跟随系统')
     await systemOption?.trigger('click')
 
     expect(localStorage.getItem(themeStorageKey)).toBe('system')
@@ -141,26 +99,161 @@ describe('ThemeToggle', () => {
     wrapper.unmount()
   })
 
-  it('closes the menu on Escape and outside pointer presses', async () => {
+  it('focuses the active option when the menu opens by keyboard or click', async () => {
+    localStorage.setItem(themeStorageKey, 'light')
     const wrapper = mount(ThemeToggle, { attachTo: document.body })
-    const trigger = wrapper.get('button[aria-haspopup="menu"]')
+    const trigger = getTrigger(wrapper)
 
+    trigger.element.focus()
     await trigger.trigger('click')
-    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await wrapper.vm.$nextTick()
-    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+
+    const items = getItems(wrapper)
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    expect(items.map((item) => item.attributes('tabindex'))).toEqual(['-1', '-1', '-1'])
+    expect(document.activeElement).toBe(items[1]?.element)
+    wrapper.unmount()
+  })
+
+  it('moves focus with ArrowUp, ArrowDown, Home, and End and wraps around', async () => {
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
 
     await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const items = getItems(wrapper)
+    const [systemItem, lightItem, darkItem] = items.map((item) => item.element)
+    expect(document.activeElement).toBe(systemItem)
+
+    await items[0]!.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(lightItem)
+
+    await items[0]!.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(darkItem)
+
+    await items[0]!.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(systemItem)
+
+    await items[0]!.trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(darkItem)
+
+    await items[0]!.trigger('keydown', { key: 'Home' })
+    expect(document.activeElement).toBe(systemItem)
+
+    await items[0]!.trigger('keydown', { key: 'End' })
+    expect(document.activeElement).toBe(darkItem)
+
+    await items[0]!.trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(lightItem)
+
     expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('closes on Escape and restores focus to the trigger', async () => {
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
+
+    trigger.element.focus()
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).not.toBe(trigger.element)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger.element)
+    wrapper.unmount()
+  })
+
+  it('restores focus to the trigger after selecting an option by mouse', async () => {
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
+
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+    const darkItem = getItems(wrapper)[2]!
+    await darkItem.trigger('click')
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(trigger.element)
+    wrapper.unmount()
+  })
+
+  it('closes on Tab and Shift+Tab without stealing focus', async () => {
+    const outsideButton = document.createElement('button')
+    outsideButton.type = 'button'
+    outsideButton.textContent = 'outside'
+    document.body.append(outsideButton)
+
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
+
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).toBe(getItems(wrapper)[0]?.element)
+
+    outsideButton.focus()
+    const items = getItems(wrapper)
+    await items[0]!.trigger('keydown', { key: 'Tab' })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(outsideButton)
+
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+    outsideButton.focus()
+    await getItems(wrapper)[0]!.trigger('keydown', { key: 'Tab', shiftKey: true })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(outsideButton)
+    wrapper.unmount()
+  })
+
+  it('closes on outside pointer presses without stealing focus', async () => {
+    const outsideButton = document.createElement('button')
+    outsideButton.type = 'button'
+    document.body.append(outsideButton)
+
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
+
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+    outsideButton.focus()
+
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     await wrapper.vm.$nextTick()
+
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(outsideButton)
+    wrapper.unmount()
+  })
+
+  it('keeps the menu open on pointer presses inside the trigger or menu', async () => {
+    const wrapper = mount(ThemeToggle, { attachTo: document.body })
+    const trigger = getTrigger(wrapper)
+
+    await trigger.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    trigger.element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+
+    getItems(wrapper)[1]?.element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
   it('keeps multiple header entry points synchronized', async () => {
-    const media = stubColorScheme(false)
+    const media = stubMatchMedia(false)
     const desktop = mount(ThemeToggle, { attachTo: document.body })
     const mobile = mount(ThemeToggle, { attachTo: document.body })
 

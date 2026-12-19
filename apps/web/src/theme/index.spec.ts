@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   applyThemeToDocument,
-  darkSchemeQuery,
   initializeTheme,
+  isThemePreference,
   readStoredThemePreference,
   resetThemeStateForTests,
   resolvedTheme,
@@ -11,74 +11,10 @@ import {
   systemPrefersDark,
   themeLabels,
   themePreference,
+  themePreferenceOptions,
   themeStorageKey,
 } from './index'
-
-type ChangeListener = (event: MediaQueryListEvent) => void
-
-interface MediaStub {
-  query: MediaQueryList
-  setMatches: (matches: boolean) => void
-  changeListeners: Set<ChangeListener>
-  addEventListener: ReturnType<typeof vi.fn>
-  removeEventListener: ReturnType<typeof vi.fn>
-}
-
-function stubMatchMedia(matches: boolean, options: { legacyOnly?: boolean } = {}): MediaStub {
-  let currentMatches = matches
-  const changeListeners = new Set<ChangeListener>()
-  const legacyListeners = new Set<ChangeListener>()
-
-  const addEventListener = vi.fn<
-    (event: string, listener: EventListenerOrEventListenerObject) => void
-  >((event, listener) => {
-    if (event === 'change' && typeof listener === 'function') {
-      changeListeners.add(listener as ChangeListener)
-    }
-  })
-  const removeEventListener = vi.fn<
-    (event: string, listener: EventListenerOrEventListenerObject) => void
-  >((event, listener) => {
-    if (event === 'change' && typeof listener === 'function') {
-      changeListeners.delete(listener as ChangeListener)
-    }
-  })
-  const query = {
-    get matches() {
-      return currentMatches
-    },
-    media: darkSchemeQuery,
-    onchange: null,
-    addEventListener: options.legacyOnly ? undefined : addEventListener,
-    removeEventListener: options.legacyOnly ? undefined : removeEventListener,
-    addListener: vi.fn<(listener: ChangeListener) => void>((listener) => {
-      legacyListeners.add(listener)
-    }),
-    removeListener: vi.fn<(listener: ChangeListener) => void>((listener) => {
-      legacyListeners.delete(listener)
-    }),
-    dispatchEvent: vi.fn<() => boolean>(() => true),
-  } as unknown as MediaQueryList
-
-  window.matchMedia = vi.fn<typeof window.matchMedia>().mockReturnValue(query)
-
-  return {
-    query,
-    changeListeners,
-    addEventListener,
-    removeEventListener,
-    setMatches(nextMatches: boolean) {
-      currentMatches = nextMatches
-      const event = { matches: nextMatches, media: darkSchemeQuery } as MediaQueryListEvent
-      for (const listener of changeListeners) {
-        listener(event)
-      }
-      for (const listener of legacyListeners) {
-        listener(event)
-      }
-    },
-  }
-}
+import { stubMatchMedia } from './__tests__/matchMediaStub'
 
 describe('theme module', () => {
   beforeEach(() => {
@@ -91,6 +27,7 @@ describe('theme module', () => {
     resetThemeStateForTests()
     document.documentElement.className = ''
     localStorage.clear()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
@@ -154,6 +91,18 @@ describe('theme module', () => {
     expect(readStoredThemePreference()).toBe('system')
   })
 
+  it('validates theme preferences against the shared option list', () => {
+    expect(themePreferenceOptions).toEqual(['system', 'light', 'dark'])
+    for (const option of themePreferenceOptions) {
+      expect(isThemePreference(option)).toBe(true)
+    }
+    expect(isThemePreference('sepia')).toBe(false)
+    expect(isThemePreference(null)).toBe(false)
+    expect(isThemePreference(undefined)).toBe(false)
+    expect(isThemePreference(1)).toBe(false)
+    expect(isThemePreference({})).toBe(false)
+  })
+
   it('updates live when the system color scheme changes while following system', () => {
     const media = stubMatchMedia(false)
     const stop = initializeTheme()
@@ -192,6 +141,28 @@ describe('theme module', () => {
     stop()
   })
 
+  it('does not touch the document class for system changes in fixed mode and applies the latest value on returning to system', () => {
+    const media = stubMatchMedia(false)
+    const stop = initializeTheme()
+    setThemePreference('light')
+
+    const toggle = vi.spyOn(document.documentElement.classList, 'toggle')
+    media.setMatches(true)
+    expect(systemPrefersDark.value).toBe(true)
+    expect(toggle).not.toHaveBeenCalled()
+
+    media.setMatches(false)
+    media.setMatches(true)
+    expect(systemPrefersDark.value).toBe(true)
+    expect(toggle).not.toHaveBeenCalled()
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+
+    setThemePreference('system')
+    expect(toggle).toHaveBeenCalledTimes(1)
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    stop()
+  })
+
   it('persists an explicit dark selection', () => {
     stubMatchMedia(false)
     const stop = initializeTheme()
@@ -227,10 +198,13 @@ describe('theme module', () => {
     const media = stubMatchMedia(false, { legacyOnly: true })
     const stop = initializeTheme()
 
+    expect(media.addListener).toHaveBeenCalledTimes(1)
+
     media.setMatches(true)
     expect(document.documentElement.classList.contains('dark')).toBe(true)
 
     stop()
+    expect(media.removeListener).toHaveBeenCalledTimes(1)
     media.setMatches(false)
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })

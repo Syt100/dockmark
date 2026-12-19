@@ -1,12 +1,12 @@
-import { computed, ref, watch } from 'vue'
-
-export type ThemePreference = 'system' | 'light' | 'dark'
-export type ResolvedTheme = 'light' | 'dark'
+import { computed, ref } from 'vue'
 
 export const themeStorageKey = 'dockmark-theme'
 export const darkSchemeQuery = '(prefers-color-scheme: dark)'
 
-export const themePreferenceOptions: readonly ThemePreference[] = ['system', 'light', 'dark']
+export const themePreferenceOptions = ['system', 'light', 'dark'] as const
+
+export type ThemePreference = (typeof themePreferenceOptions)[number]
+export type ResolvedTheme = Exclude<ThemePreference, 'system'>
 
 export const themeLabels: {
   readonly menu: string
@@ -37,7 +37,7 @@ export const resolvedTheme = computed<ResolvedTheme>(() => {
 })
 
 export function isThemePreference(value: unknown): value is ThemePreference {
-  return value === 'system' || value === 'light' || value === 'dark'
+  return typeof value === 'string' && (themePreferenceOptions as readonly string[]).includes(value)
 }
 
 export function readStoredThemePreference(): ThemePreference {
@@ -171,7 +171,3 @@ export function resetThemeStateForTests(): void {
   themePreference.value = 'system'
   systemPrefersDark.value = false
 }
-
-watch(resolvedTheme, (theme) => {
-  applyThemeToDocument(theme)
-})

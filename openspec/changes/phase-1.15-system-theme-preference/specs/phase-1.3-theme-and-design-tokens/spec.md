@@ -1,3 +1,20 @@
+## MODIFIED Requirements
+
+### Requirement: Theme Mode
+
+The frontend SHALL support light mode, dark mode, and system preference for all Phase 1 pages.
+
+#### Scenario: User toggles theme
+
+- **WHEN** the user activates the theme control in the application shell and chooses light or dark
+- **THEN** the visible page switches between light and dark styling without navigating away
+- **AND** the selected preference is persisted for future visits
+
+#### Scenario: System preference is used by default
+
+- **WHEN** the user has not selected an explicit theme preference
+- **THEN** the frontend uses the browser or operating system color scheme preference
+
 ## ADDED Requirements
 
 ### Requirement: System theme preference mode
